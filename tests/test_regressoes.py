@@ -4138,6 +4138,35 @@ class BancosIndependentesTest(unittest.TestCase):
             self.assertEqual(bancos.consultar("x"), 2)
 
 
+class GrafoAusenteNoCloneTest(unittest.TestCase):
+    """O grafo e estado local fora do git; clone limpo nao pode reprovar a conferencia offline."""
+
+    def _status(self, ao_vivo: bool, ausente: bool) -> tuple[int, mock.MagicMock]:
+        from memoria_evolutiva import bancos
+        with mock.patch.object(bancos.fragmentos, "verificar", return_value=0), \
+                mock.patch.object(bancos.indice, "verificar", return_value=0), \
+                mock.patch.object(bancos, "config", return_value={"memoria": {"ativo": False}}), \
+                mock.patch.object(bancos.grafo, "ausente_neste_clone", return_value=ausente), \
+                mock.patch.object(bancos.grafo, "verificar", return_value=1) as verificar, \
+                contextlib.redirect_stdout(io.StringIO()):
+            return bancos.status(ao_vivo=ao_vivo), verificar
+
+    def test_offline_sem_grafo_local_avisa_e_passa(self) -> None:
+        rc, verificar = self._status(ao_vivo=False, ausente=True)
+        self.assertEqual(rc, 0)
+        verificar.assert_not_called()
+
+    def test_offline_com_grafo_presente_continua_conferindo(self) -> None:
+        rc, verificar = self._status(ao_vivo=False, ausente=False)
+        self.assertEqual(rc, 1)
+        verificar.assert_called_once()
+
+    def test_ao_vivo_sem_grafo_continua_reprovando(self) -> None:
+        rc, verificar = self._status(ao_vivo=True, ausente=True)
+        self.assertEqual(rc, 1)
+        verificar.assert_called_once()
+
+
 class TipoSpecTest(unittest.TestCase):
     """`spec` e o unico tipo que descreve mudanca futura; precisa nascer igual em todo lugar.
 

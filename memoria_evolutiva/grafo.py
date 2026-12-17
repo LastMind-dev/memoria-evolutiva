@@ -296,6 +296,16 @@ def sincronizar() -> dict:
     return prova
 
 
+def ausente_neste_clone() -> bool:
+    """Grafo ativo, mas nem `graph.json` nem o marcador existem aqui (estado local não versionado)."""
+    if not _cfg().get("ativo"):
+        return False
+    try:
+        return not _grafo().is_file() and not _marcador().is_file()
+    except GrafoErro:
+        return False
+
+
 def verificar(silencioso: bool = False, exigir_comando: bool = False) -> int:
     if not _cfg().get("ativo"):
         if not silencioso:

@@ -12,7 +12,7 @@ def status(ao_vivo: bool = True) -> int:
     rc = max(
         fragmentos.verificar(),
         indice.verificar(),
-        grafo.verificar(exigir_comando=ao_vivo),
+        _grafo(ao_vivo),
     )
     if rc != 0 or not ao_vivo or not config().get("memoria", {}).get("ativo"):
         return rc
@@ -26,6 +26,21 @@ def status(ao_vivo: bool = True) -> int:
         print(f"ERRO Hindsight ao vivo — {exc}")
         return 1
     return 0
+
+
+def _grafo(ao_vivo: bool) -> int:
+    """Confere o grafo; offline, um clone sem o grafo local não é um grafo velho.
+
+    `graph.json` e o marcador são estado local, fora do git. Num clone limpo (CI, máquina
+    nova) eles não existem, e a conferência offline não tem como julgar o que não está ali:
+    avisa e segue. Grafo presente e divergente continua reprovando, e a conferência ao vivo
+    continua exigindo o grafo.
+    """
+    if not ao_vivo and grafo.ausente_neste_clone():
+        print("Graphify ativo, mas sem grafo local neste clone; conferência offline dispensada. "
+              "Rode `memoria bancos sincronizar` para construir.")
+        return 0
+    return grafo.verificar(exigir_comando=ao_vivo)
 
 
 def sincronizar() -> int:
