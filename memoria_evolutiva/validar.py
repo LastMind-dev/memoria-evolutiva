@@ -67,8 +67,8 @@ def main() -> int:
 
     memoria = c.get("memoria", {})
     grafo = c.get("grafo", {})
-    if bool(memoria.get("ativo")) != bool(grafo.get("ativo")):
-        erros.append("padrao.json: Hindsight e Graphify devem estar ambos ativos ou ambos desativados")
+    # Os dois bancos sao independentes: o Graphify nao precisa de modelo de linguagem e
+    # pode servir sozinho; o Hindsight sem grafo tambem e uma configuracao valida.
     if memoria.get("ativo"):
         if memoria.get("obrigatorio") is not True:
             erros.append("padrao.json: Hindsight ativo exige `memoria.obrigatorio: true`")

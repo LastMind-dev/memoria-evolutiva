@@ -115,3 +115,16 @@ Referências oficiais: [Hindsight](https://github.com/vectorize-io/hindsight),
 [API de documentos](https://hindsight.vectorize.io/developer/api/documents),
 [configuração do Hindsight](https://hindsight.vectorize.io/developer/configuration) e
 [Graphify](https://github.com/Graphify-Labs/graphify).
+
+## Um banco só
+
+Os dois bancos são independentes. `memoria.ativo` e `grafo.ativo` em `padrao.json` podem ser
+ligados separadamente:
+
+- **Só o Graphify** serve o grafo de código sem modelo de linguagem, sem chave e sem serviço
+  em execução. É a configuração indicada quando não há um modelo disponível para o Hindsight.
+- **Só o Hindsight** serve a busca documental sem o grafo.
+
+Um banco ativo continua exigindo `obrigatorio: true` e os próprios campos. Com um banco
+desligado, `memoria bancos sincronizar` e `memoria bancos status` cuidam apenas do que está
+ativo, e `memoria bancos consultar` devolve só o resultado desse banco.

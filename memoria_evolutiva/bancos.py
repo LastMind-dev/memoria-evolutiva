@@ -1,4 +1,4 @@
-"""Orquestra os dois bancos derivados obrigatórios: Hindsight e Graphify."""
+"""Orquestra os dois bancos derivados: Hindsight e Graphify, juntos ou cada um sozinho."""
 
 from __future__ import annotations
 
@@ -63,24 +63,31 @@ def consultar(pergunta: str) -> int:
     if not pergunta.strip():
         print("Informe `--pergunta=...`.")
         return 2
-    if (not config().get("memoria", {}).get("ativo")
-            or not config().get("grafo", {}).get("ativo")):
-        print("Consulta conjunta exige Hindsight e Graphify ativos.")
+    com_memoria = bool(config().get("memoria", {}).get("ativo"))
+    com_grafo = bool(config().get("grafo", {}).get("ativo"))
+    if not com_memoria and not com_grafo:
+        print("Consulta exige ao menos um banco ativo: Hindsight ou Graphify.")
         return 2
     if status(ao_vivo=True) != 0:
         print("\nConsulta bloqueada: um banco está desatualizado.")
         return 1
     try:
-        lembrancas = hindsight.consultar(pergunta)
-        estrutura = grafo.consultar(pergunta)
+        lembrancas = hindsight.consultar(pergunta) if com_memoria else None
+        estrutura = grafo.consultar(pergunta) if com_grafo else None
     except (hindsight.HindsightErro, grafo.GrafoErro) as exc:
         print(f"ERRO — {exc}")
         return 1
-    titulo("Hindsight — significado e histórico documental")
-    print(json.dumps(lembrancas, ensure_ascii=False, indent=2))
-    titulo("Graphify — estrutura e impacto no código")
-    print(estrutura or "(sem resultado)")
-    print("\nOs dois resultados têm autoridade zero; confirme nos `source_uri` e no código.")
+    if com_memoria:
+        titulo("Hindsight — significado e histórico documental")
+        print(json.dumps(lembrancas, ensure_ascii=False, indent=2))
+    else:
+        print("Hindsight desativado em `padrao.json`; consulta só estrutural.")
+    if com_grafo:
+        titulo("Graphify — estrutura e impacto no código")
+        print(estrutura or "(sem resultado)")
+    else:
+        print("Graphify desativado em `padrao.json`; consulta só documental.")
+    print("\nOs resultados têm autoridade zero; confirme nos `source_uri` e no código.")
     return 0
 
 

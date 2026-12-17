@@ -623,7 +623,7 @@ class CliEmProjetoTemporario(unittest.TestCase):
         r = self.cli("bancos", "consultar", "--pergunta=teste")
 
         self.assertEqual(2, r.returncode, r.stdout + r.stderr)
-        self.assertIn("exige Hindsight e Graphify ativos", r.stdout)
+        self.assertIn("exige ao menos um banco ativo", r.stdout)
 
     def test_extrator_nao_pode_escrever_fora_do_diretorio_gerado(self) -> None:
         scripts = self.projeto / "scripts"
@@ -4107,6 +4107,35 @@ class MarcadorNaoPersisteCredencialTest(unittest.TestCase):
 
         self.assertEqual(gravado, lido)
         self.assertNotIn("privado", gravado)
+
+
+class BancosIndependentesTest(unittest.TestCase):
+    """Graphify nao precisa de modelo de linguagem; tem de poder servir sem o Hindsight."""
+
+    def test_validador_nao_amarra_os_dois_bancos(self) -> None:
+        fonte = (REPOSITORIO / "memoria_evolutiva" / "validar.py").read_text(encoding="utf-8")
+        self.assertNotIn("ambos ativos ou ambos desativados", fonte)
+
+    def test_consulta_aceita_um_banco_so(self) -> None:
+        from memoria_evolutiva import bancos
+        cfg = {"memoria": {"ativo": False}, "grafo": {"ativo": True}}
+        saida = io.StringIO()
+        with mock.patch.object(bancos, "config", return_value=cfg), \
+                mock.patch.object(bancos, "status", return_value=0), \
+                mock.patch.object(bancos.grafo, "consultar", return_value="no X"), \
+                mock.patch.object(bancos.hindsight, "consultar") as hind, \
+                contextlib.redirect_stdout(saida):
+            rc = bancos.consultar("onde fica X")
+        self.assertEqual(rc, 0)
+        hind.assert_not_called()
+        self.assertIn("no X", saida.getvalue())
+
+    def test_consulta_sem_banco_nenhum_recusa(self) -> None:
+        from memoria_evolutiva import bancos
+        cfg = {"memoria": {"ativo": False}, "grafo": {"ativo": False}}
+        with mock.patch.object(bancos, "config", return_value=cfg), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(bancos.consultar("x"), 2)
 
 
 class TipoSpecTest(unittest.TestCase):
