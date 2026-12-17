@@ -26,7 +26,7 @@ from .lib import barras, markdowns, morre, pacote
 
 ARVORE = [
     "docs/cronologia", "docs/produto", "docs/funcional", "docs/arquitetura",
-    "docs/decisoes", "docs/runbooks", "docs/evidencia", "docs/politicas",
+    "docs/decisoes", "docs/specs", "docs/runbooks", "docs/evidencia", "docs/politicas",
     "docs/avaliacao", "docs/gerado", "docs/_templates", "docs/_arquivo",
 ]
 
@@ -278,14 +278,14 @@ def _config_nova(projeto: str, codigo: str, bancos_ativos: bool,
         },
         "vocabulario": {
             "tipo": ["entrada", "estado", "cronologia", "prd", "fdd", "hld", "lld",
-                     "adr", "runbook", "politica", "evidencia", "gerado"],
+                     "adr", "spec", "runbook", "politica", "evidencia", "gerado"],
             "status": ["rascunho", "verificado", "superado"],
             "obrigatorios": ["id", "tipo", "projeto", "titulo", "status"],
         },
         "cadeia": {
             "niveis": {"prd": 0, "fdd": 1, "hld": 2, "lld": 3},
-            "livres": ["adr"],
-            "exige_origem": ["fdd", "hld", "lld"],
+            "livres": ["adr", "spec"],
+            "exige_origem": ["fdd", "hld", "lld", "spec"],
         },
         "externos": {"pastas": []},
         # Só entram os ponteiros que EXISTEM — declarar ausente vira aviso permanente,
@@ -330,6 +330,7 @@ def _config_nova(projeto: str, codigo: str, bancos_ativos: bool,
             "nucleo": ["docs/PROJETO.md", "docs/ESTADO.md", "docs/ABERTO.md",
                        "docs/GLOSSARIO.md", "docs/cronologia/", "docs/produto/",
                        "docs/funcional/", "docs/arquitetura/", "docs/decisoes/",
+                       "docs/specs/",
                        "docs/politicas/", "docs/runbooks/", "docs/evidencia/",
                        ],
             "ignorar": ["docs/_arquivo/", "docs/_templates/"],

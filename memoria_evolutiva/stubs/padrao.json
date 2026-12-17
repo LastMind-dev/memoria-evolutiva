@@ -23,6 +23,7 @@
             "hld",
             "lld",
             "adr",
+            "spec",
             "runbook",
             "politica",
             "evidencia",
@@ -52,13 +53,15 @@
         },
         "_leia_livres": "Tipos que participam da cadeia mas não têm nível fixo: podem depender de qualquer coisa. O ADR é o caso clássico — uma decisão pode nascer em qualquer altura. Aparecem no mapa gerado, mas não são conferidos quanto à direção.",
         "livres": [
-            "adr"
+            "adr",
+            "spec"
         ],
         "_leia_orfaos": "Tipos que, se não declararem `deriva_de`, geram aviso — não erro. Um HLD que não diz de qual FDD veio costuma ser um HLD que ninguém conferiu contra requisito nenhum.",
         "exige_origem": [
             "fdd",
             "hld",
-            "lld"
+            "lld",
+            "spec"
         ]
     },
     "externos": {
@@ -131,6 +134,7 @@
             "docs/funcional/",
             "docs/arquitetura/",
             "docs/decisoes/",
+            "docs/specs/",
             "docs/politicas/",
             "docs/runbooks/",
             "docs/evidencia/"

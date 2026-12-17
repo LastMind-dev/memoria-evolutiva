@@ -329,10 +329,13 @@ A indústria já nomeou estes documentos, e o método adota os nomes em vez de i
 | `hld` | High Level Design | **como está organizado** — componentes, fronteiras, fluxos, donos de dado | refatorar dentro de um componente |
 | `lld` | Low Level Design | **como está construído** — invariantes, contratos internos, concorrência | quase nada; é o que apodrece mais rápido |
 | `adr` | Architecture Decision Record | **por que decidimos assim** — a decisão, o descartado, o custo aceito | tudo. É registro histórico, nunca reescrito |
+| `spec` | Especificação de mudança | **o que vai mudar e como saber que ficou pronto** — escopo, critérios de aceite, plano de teste | só até a entrega. Publicada a mudança, vira `superado` e o que é durável sobe para FDD, HLD ou ADR |
 
 A coluna da direita é a que decide o esforço. **Escreva com cuidado proporcional à durabilidade.** Um PRD bem-feito rende cinco anos; um LLD bem-feito rende até o próximo refactor — e por isso a maior parte dele deveria ser *gerada*, não escrita.
 
-Onde moram: `docs/produto/` · `docs/funcional/` · `docs/arquitetura/` (HLD e LLD juntos, de propósito: são o mesmo assunto em dois níveis de zoom, e separá-los faz alguém procurar nas duas pastas sempre) · `docs/decisoes/`.
+Onde moram: `docs/produto/` · `docs/funcional/` · `docs/arquitetura/` (HLD e LLD juntos, de propósito: são o mesmo assunto em dois níveis de zoom, e separá-los faz alguém procurar nas duas pastas sempre) · `docs/decisoes/` · `docs/specs/`.
+
+**A `spec` é o único tipo que descreve o futuro.** Os outros dizem o que existe; a `spec` diz o que será feito, e por isso é o documento que se entrega a quem vai executar — pessoa ou agente. Ela não tem nível fixo na cadeia: nasce de um PRD, de um FDD, de um ADR ou de um item de `docs/ABERTO.md`, e precisa dizer de qual (`deriva_de`). Spec sem critério de aceite verificável é pedido solto, não spec. Spec entregue não é apagada nem reescrita: recebe `status: superado`, e o validador passa a avisar se algum documento vivo ainda depender dela.
 
 ### A regra que evita a burocracia
 

@@ -4109,6 +4109,39 @@ class MarcadorNaoPersisteCredencialTest(unittest.TestCase):
         self.assertNotIn("privado", gravado)
 
 
+class TipoSpecTest(unittest.TestCase):
+    """`spec` e o unico tipo que descreve mudanca futura; precisa nascer igual em todo lugar.
+
+    O tipo e declarado em tres pontos (padrao gerado pelo instalador, stub copiado e
+    template). Se um deles esquecer, o projeto novo recusa o documento que o proprio
+    padrao ensina a escrever.
+    """
+
+    def _conferir(self, config: dict) -> None:
+        self.assertIn("spec", config["vocabulario"]["tipo"])
+        self.assertIn("spec", config["cadeia"]["livres"])
+        self.assertIn("spec", config["cadeia"]["exige_origem"])
+        self.assertNotIn("spec", config["cadeia"]["niveis"])
+        self.assertIn("docs/specs/", config["memoria"]["nucleo"])
+
+    def test_instalador_gera_o_tipo(self) -> None:
+        from memoria_evolutiva import instalar
+        with tempfile.TemporaryDirectory() as tmp:
+            self._conferir(instalar._config_nova("p", ".", False, tmp, ["php"]))
+        self.assertIn("docs/specs", instalar.ARVORE)
+
+    def test_stub_declara_o_tipo(self) -> None:
+        stub = REPOSITORIO / "memoria_evolutiva" / "stubs" / "padrao.json"
+        self._conferir(json.loads(stub.read_text(encoding="utf-8")))
+
+    def test_template_existe_e_exige_criterio_de_aceite(self) -> None:
+        modelo = (REPOSITORIO / "memoria_evolutiva" / "stubs" / "docs" / "_templates" / "spec.md")
+        texto = modelo.read_text(encoding="utf-8")
+        self.assertIn("tipo: spec", texto)
+        self.assertIn("deriva_de:", texto)
+        self.assertIn("## Critérios de aceite", texto)
+
+
 class VersaoUnicaTest(unittest.TestCase):
     """A versao decide coisas, entao nao pode divergir nem parar no tempo.
 
