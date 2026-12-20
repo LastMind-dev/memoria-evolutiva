@@ -330,6 +330,12 @@ def main(saida_override: str | Path | None = None, silencioso: bool = False) -> 
                         ))),
         ),
     }
+    # Mapa do sistema (banco, rotas, telas, comandos) e a cobertura dele pela
+    # documentação. Opt-in como todo extrator: só roda o que `gerado.extratores` declara.
+    from . import sistema
+    embutidos.update({
+        nome: (id_, fn) for nome, (id_, fn) in sistema.EXTRATORES.items()
+    })
     extras = _extratores_do_projeto(c)
 
     feitos = []
@@ -348,6 +354,14 @@ def main(saida_override: str | Path | None = None, silencioso: bool = False) -> 
             cabecalho(id_, titulo_, c["projeto"], commit) + f"# {titulo_}\n\n" + corpo,
             encoding="utf-8",
         )
+        feitos.append(relativo(str(arq)) if saida_override is None else arq.name)
+
+    # O manifesto de máquina acompanha qualquer mapa declarado: é o mesmo conteúdo, para
+    # a ferramenta de um agente servir sem reler o repositório.
+    if any(n.startswith("mapa-") and n in sistema.EXTRATORES and n not in extras
+           for n in c["gerado"].get("extratores", [])):
+        arq = saida / sistema.MANIFESTO
+        arq.write_text(sistema.manifesto_json(), encoding="utf-8")
         feitos.append(relativo(str(arq)) if saida_override is None else arq.name)
 
     if not silencioso:

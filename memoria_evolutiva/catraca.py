@@ -4,7 +4,8 @@ Quando a regra nasce depois do código, o passivo já existe. Reprovar tudo trav
 sem consertar nada — e build que nasce vermelho ninguém olha. Quando um número chega a
 zero, promova a regra a falha dura.
 
-TIPOS DE CONTADOR: regex · arquivo_sem_padrao · markdown_sem_frontmatter.
+TIPOS DE CONTADOR: regex · arquivo_sem_padrao · markdown_sem_frontmatter ·
+mapa_sem_documento (item do mapa do sistema que nenhum documento aceito cita).
 
 PORTE: os padrões nos padrao.json existentes estão em sintaxe PCRE com delimitadores
 (`/.../m`), gravados pela era PHP. `_compila` os traduz — os arquivos dos projetos NÃO
@@ -91,6 +92,19 @@ def main(argv: list[str]) -> int:
                 if not Path(f).read_text(encoding="utf-8", errors="replace").startswith("---\n"):
                     total += 1
                     onde_achou[rel] = 1
+
+        elif tipo == "mapa_sem_documento":
+            # Tabela, rota, tela ou comando que existe no código e nenhum documento
+            # aceito cita. Congela a dívida de documentação do sistema: item novo
+            # precisa nascer citado.
+            from . import sistema
+            qual = d.get("mapa", "")
+            if qual not in sistema.MAPAS:
+                morre(f"Contador `{chave}`: `mapa` precisa ser um de "
+                      f"{', '.join(sistema.MAPAS)}.\n")
+            for nome in sistema.sem_documento(qual):
+                total += 1
+                onde_achou[nome] = 1
         else:
             morre(f"Contador `{chave}`: tipo `{tipo}` desconhecido.\n")
 
