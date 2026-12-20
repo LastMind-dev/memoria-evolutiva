@@ -221,6 +221,24 @@ class SistemaTest(unittest.TestCase):
         self.assertEqual(sistema.sem_documento("tabelas"), [])
         self.assertEqual(sistema.sem_documento("telas"), [])
 
+    def test_rotas_por_controlador_e_opcional_e_cobre_as_rotas_dele(self) -> None:
+        self.doc("docs/funcional/FDD-0003.md", "verificado",
+                 "O `app/Http/Controllers/NotaController.php` grava; `MalhaController` consulta.\n")
+        self.limpar()
+        self.assertIn("POST /admin/notas", sistema.sem_documento("rotas"))
+        self.assertIn("admin.fiscal.malha.ver", sistema.sem_documento("rotas"))
+
+        self.padrao["sistema"] = {"rotas_por_controlador": True}
+        self.gravar_padrao()
+        self.limpar()
+        faltam = sistema.sem_documento("rotas")
+        self.assertNotIn("POST /admin/notas", faltam)
+        self.assertNotIn("admin.fiscal.malha.ver", faltam)
+        # Controlador que ninguém citou e rota sem controlador continuam na fila.
+        self.assertIn("home", faltam)
+        self.assertIn("saude", faltam)
+        self.assertIn("admin.clientes", faltam)
+
     def test_mapa_gerado_nao_conta_como_documento(self) -> None:
         gerar.main(silencioso=True)
         self.limpar()

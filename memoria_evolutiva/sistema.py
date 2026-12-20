@@ -549,7 +549,14 @@ def _config_cobertura() -> dict:
     return {
         "status": c.get("status_que_contam", ["verificado"]),
         "ignorar": c.get("ignorar", {}),
+        "rotas_por_controlador": bool(c.get("rotas_por_controlador", False)),
     }
+
+
+def _controlador_da_acao(acao: str) -> str:
+    """`NotaController@index` e `NotaController` (invocável) → `NotaController`."""
+    nome = acao.partition("@")[0]
+    return nome if re.fullmatch(r"[A-Za-z_]\w*", nome) else ""
 
 
 @lru_cache(maxsize=1)
@@ -585,6 +592,11 @@ def citacoes() -> dict[str, list[str]]:
             # `fgsimples.tbparorig` cita a tabela `tbparorig`.
             if re.fullmatch(r"[\w$]+\.[\w$]+", t):
                 termos.add("tabela:" + t.rpartition(".")[2].lower())
+            # `NotaController`, `App\Http\Controllers\NotaController` e
+            # `app/Http/Controllers/NotaController.php` citam o controlador `NotaController`.
+            classe = re.fullmatch(r"(?:[\w.\-]+[\\/])*([A-Za-z_]\w*)(?:\.php)?(?:::class)?", t)
+            if classe and ("/" in t or "\\" in t or t.endswith(("Controller", "::class"))):
+                termos.add("controlador:" + classe.group(1))
             for termo in termos:
                 achados.setdefault(termo, set()).add(rel)
     return {k: sorted(v) for k, v in achados.items()}
@@ -598,11 +610,16 @@ def variantes(qual: str) -> dict[str, set[str]]:
         for t in m["tabelas"]:
             out[t["nome"]] = {t["nome"], "tabela:" + t["nome"]}
     elif qual == "rotas":
+        por_controlador = _config_cobertura()["rotas_por_controlador"]
         for r in m["rotas"]:
             v = out.setdefault(chave_da_rota(r), set())
             v |= {chave_da_rota(r), r["uri"], f"{r['metodo']} {r['uri']}", r["uri"].lstrip("/")}
             if "@" in r["acao"]:
                 v.add(r["acao"])
+            # Opcional: quem documenta o controlador documenta as rotas que ele atende.
+            # Citar centenas de rotas uma a uma polui o documento sem dizer mais.
+            if por_controlador and (controlador := _controlador_da_acao(r["acao"])):
+                v.add("controlador:" + controlador)
             v.discard("")
             v.discard("/")
     elif qual == "telas":
@@ -733,8 +750,11 @@ def extrator_cobertura_sistema(_c: dict) -> tuple[str, str]:
         "Item do mapa **citado** = o nome aparece em código (`` `nome` ``) em pelo menos um\n"
         f"documento canônico com status `{status}`. Citar não é descrever: este número é o\n"
         "**teto** da cobertura, e serve para achar o que ninguém mencionou.\n\n"
-        "| Mapa | Itens | Citados | Sem documento |\n|---|---:|---:|---:|\n"
     )
+    if _config_cobertura()["rotas_por_controlador"]:
+        corpo += ("Rotas contam **por controlador**: citar `NotaController` (ou o arquivo dele)\n"
+                  "cobre todas as rotas que esse controlador atende.\n\n")
+    corpo += "| Mapa | Itens | Citados | Sem documento |\n|---|---:|---:|---:|\n"
     faltas: dict[str, list[str]] = {}
     for qual in MAPAS:
         todos = itens(qual)
