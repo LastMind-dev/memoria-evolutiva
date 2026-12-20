@@ -107,6 +107,12 @@ Ajustes em `padrao.json`:
 `ignorar` aceita expressões regulares por mapa, para o que é do framework e não do
 negócio.
 
+`"rotas_por_controlador": true` (desligado por padrão) faz a rota contar como citada quando
+o documento cita o controlador que a atende: `NotaController`,
+`App\Http\Controllers\NotaController` ou `app/Http/Controllers/NotaController.php`. Serve
+para sistema com centenas de rotas, onde listar uma a uma polui o documento. Rota em
+closure, `Route::view` e redirecionamento não têm controlador e continuam contando uma a uma.
+
 ## Congelar a dívida
 
 Projeto existente nasce com centenas de itens sem documento. Reprovar tudo trava o time,
