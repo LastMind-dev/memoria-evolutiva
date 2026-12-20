@@ -173,6 +173,7 @@ kit não chegava a projeto nenhum.
 | [`CICLO.md`](CICLO.md) | instalação única, bootstrap local e manutenção zero-touch comum aos agentes |
 | [`SEGURANCA-MEMORIA.md`](SEGURANCA-MEMORIA.md) | classificação, produto/tenant, audiência, redaction e fallback sem cobertura |
 | [`AVALIACAO-RAG.md`](AVALIACAO-RAG.md) | corpus, métricas, baseline, drift e promoção baseada em uso medido |
+| [`SISTEMA.md`](SISTEMA.md) | mapa do banco, das rotas, das telas e dos comandos extraído do código, e a cobertura dele pela documentação |
 | [`EVOLUCAO-RAG-AGENTES.md`](EVOLUCAO-RAG-AGENTES.md) | arquitetura-alvo e fases verificáveis para RAG portátil, atendimento e automações |
 | [`EXEMPLO-PROJETO-PREENCHIDO.md`](EXEMPLO-PROJETO-PREENCHIDO.md) | um `PROJETO.md` real de ponta a ponta |
 

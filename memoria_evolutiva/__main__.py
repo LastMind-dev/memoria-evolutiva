@@ -83,6 +83,9 @@ def _executar() -> int:
     if cmd == "gerar":
         from . import gerar
         return gerar.main()
+    if cmd == "sistema":
+        from . import sistema
+        return sistema.main(resto)
     if cmd == "validar":
         from . import validar
         return validar.main()
