@@ -376,7 +376,10 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="autoteste-base-") as base_s:
         base = Path(base_s) / "projeto"
         _copiar(origem, base, preservar)
-        for cmd in ("gerar", "adaptadores gerar"):
+        # O segundo `gerar` é necessário: a cópia não tem `.git`, então os adaptadores
+        # que o projeto ignora no Git (`.codex/`, `.cursor/`) passam a contar como fonte
+        # assim que são escritos, e o inventário gerado antes deles fica defasado.
+        for cmd in ("gerar", "adaptadores gerar", "gerar"):
             rc_base, saida_base = _rodar(base, cmd)
             if rc_base != 0:
                 print(f"\nNão foi possível preparar a cópia-base com `{cmd}`:\n{saida_base}")

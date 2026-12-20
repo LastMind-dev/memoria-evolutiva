@@ -106,6 +106,27 @@ class AutotesteCoberturaGitTest(unittest.TestCase):
         self.assertEqual("<?php // fixture fora do inventario\n", isca.read_text())
 
 
+    def test_adaptadores_ignorados_pelo_git_nao_reprovam_o_projeto_intacto(self) -> None:
+        # No projeto real os adaptadores por cliente ficam fora do Git. Na cópia sem
+        # `.git` eles viram fonte depois de `adaptadores gerar`; o inventário precisa
+        # ser refeito, senão o projeto intacto reprova por derivado defasado.
+        with (self.projeto / ".gitignore").open("a", encoding="utf-8") as arquivo:
+            arquivo.write("\n.codex/\n.cursor/\n.windsurf/\n")
+        subprocess.run(
+            ["git", "init", "--quiet"], cwd=self.projeto, capture_output=True,
+            text=True, check=True, timeout=30,
+        )
+        for comando in (("adaptadores", "gerar"), ("gerar",)):
+            preparado = self.cli(*comando)
+            self.assertEqual(0, preparado.returncode, preparado.stdout + preparado.stderr)
+
+        resultado = self.cli("autoteste")
+
+        self.assertEqual(0, resultado.returncode, resultado.stdout + resultado.stderr)
+        self.assertIn("✔  projeto intacto passa nas verificações locais", resultado.stdout)
+        self.assertIn("0 falharam", resultado.stdout)
+
+
 class CopiaArtefatosSeguraTest(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory(prefix="teste-autoteste-selecao-")
