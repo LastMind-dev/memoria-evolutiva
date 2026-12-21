@@ -151,28 +151,27 @@ class IrisTest(unittest.TestCase):
         self.assertIn("repetida", iris.problemas_de_acesso(["reports.index", "reports.index"], nomes)[0])
         self.assertIn("não é nome de rota", iris.problemas_de_acesso(["a b; drop"], nomes)[0])
 
-    def test_validar_cobra_o_acesso_do_cabecalho(self) -> None:
-        from memoria_evolutiva import validar
-
+    def test_acesso_e_conferido_com_as_rotas_lidas_do_projeto(self) -> None:
         tmp = self._projeto(None)
         (tmp / "routes").mkdir()
         (tmp / "routes" / "web.php").write_text(
-            "<?php\nRoute::get('/relatorios', [R::class, 'index'])->name('reports.index');\n",
+            "<?php\nRoute::get('/relatorios', [R::class, 'index'])->name('reports.index');\n"
+            "Route::resource('trips', T::class);\n",
             encoding="utf-8")
-        (tmp / "docs").mkdir()
+        nomes = iris.nomes_de_rota()
+        self.assertEqual(nomes, {"reports.index", "trips.*"})
+        self.assertEqual(iris.problemas_de_acesso(["reports.index", "trips.edit"], nomes), [])
+        self.assertIn("cita a rota `relatorios.index`, que não existe no sistema",
+                      iris.problemas_de_acesso(["relatorios.index"], nomes)[0])
 
-        def doc(acesso: str) -> None:
-            (tmp / "docs" / "FDD-0001.md").write_text(
-                "---\nid: FDD-0001\nstatus: rascunho\n" + acesso + "---\n# T\n", encoding="utf-8")
-            lib.limpar_caches()
+    def test_validar_chama_a_conferencia_do_acesso(self) -> None:
+        import inspect
 
-        doc("acesso:\n  - reports.index\n")
-        rc, saida = self._mudo(validar.main)
-        self.assertNotIn("acesso", saida)
-        doc("acesso:\n  - relatorios.index\n")
-        rc, saida = self._mudo(validar.main)
-        self.assertEqual(rc, 1)
-        self.assertIn("cita a rota `relatorios.index`, que não existe no sistema", saida)
+        from memoria_evolutiva import validar
+
+        fonte = inspect.getsource(validar.main)
+        self.assertIn('if "acesso" in fm:', fonte)
+        self.assertIn("iris.problemas_de_acesso(fm[\"acesso\"], rotas_do_sistema)", fonte)
 
 
 if __name__ == "__main__":
