@@ -46,13 +46,26 @@ sem `vendor/` e sem `.env`.
 
 | Mapa | Fonte |
 |---|---|
-| banco | `Schema::create` e `Schema::table` (só o corpo de `up()`, com `dropColumn` aplicado); `CREATE TABLE`, `COMMENT ON TABLE` e `COMMENT ON COLUMN` em `.sql` ou em string PHP; models com `protected $table` (e `$fillable` quando não há outra definição) |
+| banco | `Schema::create` e `Schema::table` (o `up()` e os métodos que ele chama, com `dropColumn` aplicado; o `down()` não); `CREATE TABLE`, `COMMENT ON TABLE` e `COMMENT ON COLUMN` em `.sql` ou em string PHP; models com `protected $table` (e `$fillable` quando não há outra definição) |
 | rotas | arquivos sob `routes/`, com prefixo, nome, controlador e middleware herdados dos grupos do mesmo arquivo |
-| telas | `resources/views/**/*.blade.php`; quem chama é quem cita `view('nome')` |
+| telas | `resources/views/**/*.blade.php`, chamadas com `view('nome')`; páginas de Inertia em `resources/js/pages/**` (`.vue`, `.tsx`, `.jsx`, `.svelte`), chamadas com `Inertia::render('pasta/Pagina')` |
 | comandos | classes com `protected $signature` |
 
 A descrição de coluna vem de onde o código já a guarda: `->comment('...')`,
 `COMMENT ON COLUMN`, ou o `-- ...` no fim da linha da coluna num `CREATE TABLE`.
+
+O nome da tabela ou da coluna não precisa estar escrito no lugar: vale constante
+(`self::COLUNA`), propriedade (`$this->tabela`) e `foreach` sobre lista literal
+(`foreach ($this->tabelas as $t) Schema::table($t, ...)`). Nome que só existe em execução
+(vindo de `config()`, de consulta, de função) fica de fora.
+
+Dois avisos aparecem na própria tabela do `mapa-banco`:
+
+- **origem `teste`** — a definição está numa pasta de teste (`tests/`). Tabela que só tem
+  essa origem pode ser um recorte da real, com menos colunas. O que um teste remove com
+  `dropColumn` não sai do mapa.
+- **mais de um esquema** — o mesmo nome existe em esquemas diferentes e o mapa soma as
+  colunas de todos numa entrada só.
 
 **Fica de fora, e o mapa diz isso no cabeçalho:** tabela criada à mão no servidor, coluna
 alterada fora de migração, prefixo de rota aplicado por provider, rota montada em laço
@@ -82,7 +95,7 @@ canônico com status aceito. Valem como citação:
 |---|---|
 | tabelas | `` `tbnota` ``, `` `esquema.tbnota` `` |
 | rotas | nome (`` `admin.notas.index` ``), URI (`` `/admin/notas` ``), `` `GET /admin/notas` ``, ação (`` `NotaController@index` ``) |
-| telas | `` `notas.index` ``, `` `notas/index` ``, `` `resources/views/notas/index.blade.php` `` |
+| telas | `` `notas.index` ``, `` `notas/index` ``, `` `resources/views/notas/index.blade.php` ``; página de Inertia: `` `public/Home` ``, `` `resources/js/pages/public/Home.vue` `` |
 | comandos | `` `notas:importar` `` |
 
 Não contam: `docs/gerado/` (um mapa gerado cita tudo e provaria o que ninguém escreveu),

@@ -206,6 +206,241 @@ class SistemaTest(unittest.TestCase):
         self.assertEqual(telas["notas.orfa"]["chamada_por"], [])
         self.assertEqual(sistema.mapa()["comandos"][0]["nome"], "notas:importar")
 
+    def test_paginas_de_inertia_sao_telas_e_acham_quem_chama(self) -> None:
+        self.escrever("resources/js/pages/public/Home.vue", "<template><h1>Início</h1></template>\n")
+        self.escrever("resources/js/pages/settings/Profile.vue", "<template/>\n")
+        self.escrever("resources/js/pages/components/Botao.vue", "<template/>\n")
+        self.escrever("resources/js/components/Fora.vue", "<template/>\n")
+        self.escrever("app/Http/Controllers/HomeController.php",
+                      "<?php class HomeController { function index() {\n"
+                      "  return Inertia::render('public/Home', ['a' => 1]); } }\n")
+        self.limpar()
+        telas = {t["nome"]: t for t in sistema.mapa()["telas"]}
+        self.assertEqual(telas["public/Home"]["arquivo"], "resources/js/pages/public/Home.vue")
+        self.assertEqual(telas["public/Home"]["chamada_por"],
+                         ["app/Http/Controllers/HomeController.php"])
+        self.assertEqual(telas["settings/Profile"]["chamada_por"], [])
+        self.assertEqual(telas["components/Botao"]["tipo"], "apoio")
+        self.assertFalse([n for n in telas if "Fora" in n])
+        self.assertIn("public/Home", sistema.sem_documento("telas"))
+        self.doc("docs/funcional/FDD-0003.md", "verificado", "A página `public/Home` é a entrada.\n")
+        self.limpar()
+        self.assertNotIn("public/Home", sistema.sem_documento("telas"))
+        self.assertIn("settings/Profile", sistema.sem_documento("telas"))
+
+    # ------------------------------------------- banco: nomes fora do lugar
+    def test_tabela_e_coluna_nomeadas_por_propriedade_e_constante(self) -> None:
+        self.escrever("database/migrations/2026_01_02_000000_create_estoques.php", """<?php
+class CreateEstoques extends Migration {
+    public $set_schema_table = 'estoques';
+    private const COLUNA = 'chave_externa';
+    public function up() {
+        Schema::create($this->set_schema_table, function (Blueprint $table) {
+            $table->increments('idestoques');
+            $table->string(self::COLUNA, 40)->nullable();
+        });
+    }
+    public function down() { Schema::dropIfExists($this->set_schema_table); }
+}
+""")
+        self.limpar()
+        self.assertEqual([c["nome"] for c in self.tabela("estoques")["colunas"]],
+                         ["idestoques", "chave_externa"])
+
+    def test_up_dividido_em_metodos_e_lido_e_o_down_nao(self) -> None:
+        self.escrever("database/migrations/2026_01_03_000000_pncp.php", """<?php
+return new class extends Migration {
+    public function up(): void
+    {
+        $this->criarLotes();
+    }
+    public function down(): void
+    {
+        $this->desfazer();
+    }
+    private function criarLotes(): void
+    {
+        Schema::create('lotes', function (Blueprint $table): void {
+            $table->id();
+            $table->string('codigo');
+        });
+        $this->completar();
+    }
+    private function completar(): void
+    {
+        Schema::table('lotes', function (Blueprint $table): void {
+            $table->text('observacao')->nullable();
+        });
+    }
+    private function desfazer(): void
+    {
+        Schema::table('lotes', function (Blueprint $table): void {
+            $table->dropColumn(['codigo']);
+            $table->string('so_no_desfazer');
+        });
+    }
+};
+""")
+        self.limpar()
+        self.assertEqual([c["nome"] for c in self.tabela("lotes")["colunas"]],
+                         ["id", "codigo", "observacao"])
+
+    def test_foreach_sobre_lista_literal_aplica_em_cada_tabela(self) -> None:
+        self.escrever("database/migrations/2026_01_04_000000_tenant.php", """<?php
+return new class extends Migration {
+    protected array $tabelas = [
+        'tbnota',
+        'viagens',
+    ];
+    public function up(): void
+    {
+        foreach ($this->tabelas as $nome) {
+            if (Schema::hasTable($nome) && !Schema::hasColumn($nome, 'tenant_id')) {
+                Schema::table($nome, function (Blueprint $table) {
+                    $table->foreignId('tenant_id')->nullable();
+                });
+            }
+        }
+        foreach (['viagens' => 'idx', 'rotas' => 'idx2'] as $tabela => $indice) {
+            Schema::table($tabela, function (Blueprint $table) {
+                $table->boolean('ativo');
+            });
+        }
+        foreach ($this->emExecucao() as $dinamica) {
+            Schema::table($dinamica, function (Blueprint $table) {
+                $table->boolean('nunca');
+            });
+        }
+    }
+};
+""")
+        self.limpar()
+        self.assertIn("tenant_id", [c["nome"] for c in self.tabela("tbnota")["colunas"]])
+        self.assertEqual([c["nome"] for c in self.tabela("viagens")["colunas"]], ["tenant_id", "ativo"])
+        self.assertEqual([c["nome"] for c in self.tabela("rotas")["colunas"]], ["ativo"])
+        todas = [c["nome"] for t in sistema.mapa()["tabelas"] for c in t["colunas"]]
+        self.assertNotIn("nunca", todas)
+
+    def test_dropcolumn_com_lista_remove_todas(self) -> None:
+        self.escrever("database/migrations/2026_01_05_000000_limpa.php", """<?php
+return new class extends Migration {
+    public function up() {
+        Schema::table('fiscal.tbnota', function (Blueprint $table) {
+            $table->dropColumn(['nota_vlr', 'prf_id']);
+        });
+    }
+};
+""")
+        self.limpar()
+        self.assertEqual([c["nome"] for c in self.tabela("tbnota")["colunas"]],
+                         ["id", "nota_num", "created_at", "updated_at"])
+
+    def test_arquivo_de_teste_nao_remove_coluna_e_entra_como_teste(self) -> None:
+        self.escrever("tests/Feature/NotaTest.php", """<?php
+class NotaTest extends TestCase {
+    protected function setUp(): void {
+        Schema::create('so_de_teste', function (Blueprint $table) { $table->id(); });
+        Schema::table('tbnota', function (Blueprint $table) {
+            $table->dropColumn('nota_num');
+        });
+    }
+}
+""")
+        self.limpar()
+        t = self.tabela("tbnota")
+        self.assertIn("nota_num", [c["nome"] for c in t["colunas"]])
+        self.assertEqual(t["origens"], ["migração", "teste"])
+        self.assertEqual(self.tabela("so_de_teste")["origens"], ["teste"])
+        self.assertIn("Definida só em arquivo de teste", sistema.extrator_mapa_banco({})[1])
+
+    def test_schema_de_uma_linha_nao_herda_o_bloco_da_chamada_seguinte(self) -> None:
+        self.escrever("database/migrations/2026_01_06_000000_quadros.php", """<?php
+return new class extends Migration {
+    public function up(): void
+    {
+        Schema::table('colunas', fn (Blueprint $t) => $t->foreignId('quadro_id')->nullable()->constrained('quadros'));
+        Schema::create('cartoes', function (Blueprint $table) {
+            $table->id();
+            $table->string('titulo');
+        });
+    }
+};
+""")
+        self.limpar()
+        self.assertEqual([c["nome"] for c in self.tabela("colunas")["colunas"]], ["quadro_id"])
+        self.assertEqual([c["nome"] for c in self.tabela("cartoes")["colunas"]], ["id", "titulo"])
+
+    def test_alter_table_em_statement_e_em_sql(self) -> None:
+        self.escrever("database/migrations/2026_01_07_000000_busca.php", """<?php
+return new class extends Migration {
+    private const TABELAS = [
+        'tbnota' => "coalesce(nota_num, '') || ' ' || coalesce(obs, '')",
+        'cartoes_busca' => "coalesce(titulo, '')",
+    ];
+    public function up(): void
+    {
+        DB::statement('alter table arquivos add column texto text');
+        DB::statement("alter table arquivos add constraint arquivos_chk check (texto <> '')");
+        DB::statement('alter table tbnota drop column nota_vlr');
+        foreach (self::TABELAS as $tabela => $expressao) {
+            DB::statement("alter table {$tabela} add column busca tsvector generated always as (f({$expressao})) stored");
+        }
+    }
+    public function down(): void
+    {
+        DB::statement('alter table arquivos add column so_no_down text');
+    }
+};
+""")
+        self.escrever("database/schema/ajuste.sql",
+                      "ALTER TABLE public.clientes ADD COLUMN cli_obs character varying(80) NOT NULL,\n"
+                      "  ADD cli_ativo boolean DEFAULT true;\n"
+                      "ALTER TABLE tblegado ADD COLUMN leg_extra integer;\n"
+                      "-- roteiro de reversão: não se sabe se rodou\n"
+                      "ALTER TABLE public.clientes DROP COLUMN clinom;\n")
+        self.limpar()
+        # .sql não remove coluna, e ALTER avulso não esconde o `$fillable` do model.
+        self.assertIn("clinom", [c["nome"] for c in self.tabela("clientes")["colunas"]])
+        self.assertEqual(sorted(c["nome"] for c in self.tabela("tblegado")["colunas"]),
+                         ["leg_cod", "leg_extra", "leg_nome"])
+        self.assertEqual([c["nome"] for c in self.tabela("arquivos")["colunas"]], ["texto"])
+        nota = [c["nome"] for c in self.tabela("tbnota")["colunas"]]
+        self.assertIn("busca", nota)
+        self.assertNotIn("nota_vlr", nota)
+        self.assertEqual([c["nome"] for c in self.tabela("cartoes_busca")["colunas"]], ["busca"])
+        clientes = {c["nome"]: c["tipo"] for c in self.tabela("clientes")["colunas"]}
+        self.assertEqual(clientes["cli_obs"], "character varying(80)")
+        self.assertEqual(clientes["cli_ativo"], "boolean")
+
+    def test_create_table_separa_por_virgula_e_nao_por_linha(self) -> None:
+        self.escrever("database/schema/formas.sql", """
+CREATE TABLE uma_linha (a integer, b numeric(18,2) NOT NULL, c text);
+CREATE TABLE quebrada
+(
+  id serial NOT NULL, -- Chave
+  cli_id integer, nota_chave text, -- Chave da nota
+  CONSTRAINT fk_cli FOREIGN KEY (cli_id)
+      REFERENCES public.clientes (id) MATCH SIMPLE
+      ON UPDATE NO ACTION ON DELETE NO ACTION,
+  valor numeric(18,2)
+      DEFAULT 0
+);
+""")
+        self.limpar()
+        self.assertEqual([(c["nome"], c["tipo"]) for c in self.tabela("uma_linha")["colunas"]],
+                         [("a", "integer"), ("b", "numeric(18,2)"), ("c", "text")])
+        q = self.tabela("quebrada")["colunas"]
+        self.assertEqual([c["nome"] for c in q], ["id", "cli_id", "nota_chave", "valor"])
+        self.assertEqual([c["comentario"] for c in q], ["Chave", "", "Chave da nota", ""])
+        self.assertEqual(q[3]["tipo"], "numeric(18,2)")
+
+    def test_mesmo_nome_em_dois_esquemas_e_avisado(self) -> None:
+        self.escrever("database/schema/outro.sql",
+                      "CREATE TABLE fgexec.clientes (id serial NOT NULL, cli_exec integer);\n")
+        self.limpar()
+        self.assertEqual(self.tabela("clientes")["esquemas"], ["fgexec", "public"])
+        self.assertIn("mais de um esquema (`fgexec`, `public`)", sistema.extrator_mapa_banco({})[1])
+
     # --------------------------------------------------------------- cobertura
     def test_cobertura_so_conta_citacao_em_documento_aceito(self) -> None:
         self.assertEqual(sistema.sem_documento("tabelas"), ["clientes", "tblegado"])
