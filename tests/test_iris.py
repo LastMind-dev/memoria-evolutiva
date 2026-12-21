@@ -109,7 +109,7 @@ class IrisTest(unittest.TestCase):
         tmp = self._projeto(CFG)
         self._mudo(iris.main, ["gerar"])
         arquivo = tmp / CFG["destino"]
-        arquivo.write_text(arquivo.read_text(encoding="utf-8").replace("'funcional/', ", "'funcional/', 'runbooks/', "), encoding="utf-8")
+        arquivo.write_text(arquivo.read_text(encoding="utf-8").replace("'gerado/', ", ""), encoding="utf-8")
         rc, saida = self._mudo(iris.main, ["verificar"])
         self.assertEqual(rc, 1)
         self.assertIn("difere do que a biblioteca gera", saida)
