@@ -11,14 +11,35 @@ documento chega ao usuário final não era a mesma em todas.
 
 ## O que a ferramenta entrega
 
-- Só lê `docs/funcional/`, `docs/produto/` e `docs/GLOSSARIO.md`. Cronologia, arquitetura,
-  runbooks, políticas e `docs/gerado/` ficam de fora.
-- Dentro dessa lista, só o documento que o cabeçalho libera: `classificacao: publico`,
-  `status: verificado`, `audience` vazia ou com `atendimento`/`iris`, `produtos` vazio ou
-  com o produto do sistema, `tenants` vazio. Sem `classificacao`, vale `interno`.
-- O texto passa por um filtro que tira endereço de servidor, caminho, nome de
+A Iris lê toda a documentação verificada do sistema, e cada pessoa recebe só o que a
+permissão dela no sistema alcança. Quem decide é o cabeçalho do documento:
+
+| Campo | Regra |
+|---|---|
+| `status` | só `verificado` é entregue |
+| `classificacao` | `publico` ou `interno` (sem o campo vale `interno`); `restrito` nunca sai |
+| `acesso` | `todos`, ou uma lista de rotas do sistema: a pessoa recebe o documento quando o sistema a deixa abrir pelo menos uma delas |
+| `produtos`, `tenants` | `produtos` vazio ou com o produto do sistema; documento com `tenants` fica de fora |
+
+- Documento `interno` sem `acesso` não é entregue a ninguém. Documento `publico` sem
+  `acesso` vale como `todos`.
+- "A pessoa abre esta rota?" é respondido pelo sistema, com a mesma conferência das telas.
+  A ferramenta recebe essa função a cada chamada (`$podeAbrir`); não há configuração de
+  servidor que afrouxe a regra.
+- `docs/gerado/`, `docs/_templates/` e `docs/_arquivo/` nunca são lidos.
+- O texto entregue passa por um filtro que tira endereço de servidor, caminho, nome de
   configuração e valor de segredo.
 - Cada resposta traz o id do documento e `verificado_em`, para a Iris citar a origem.
+
+Exemplo de cabeçalho:
+
+```yaml
+status: verificado
+classificacao: interno
+acesso:
+  - trips.index
+  - driver-standbies.index
+```
 
 ## Configuração
 
@@ -65,5 +86,5 @@ para mudar o comportamento, mude o molde aqui e regenere em todos.
 ## O que continua no sistema
 
 Registrar a ferramenta no servidor de ferramentas da Iris (`tools/list` e `tools/call`,
-sempre depois de conferir o `escopo`), a chave `iris.documentacao.classificacoes` em
-`config/iris.php` e o teste do sistema.
+sempre depois de conferir o `escopo`), a função que responde se a pessoa abre uma rota e o
+teste do sistema.
