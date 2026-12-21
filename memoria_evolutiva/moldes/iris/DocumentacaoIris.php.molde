@@ -296,7 +296,7 @@ class «CLASSE»
         }, $texto);
         // Nomes de configuração do .env (IRIS_HERMES_API_KEY, DB_HOST…). Estados do negócio em maiúsculas
         // (PENDENTE_ORIGEM, ISS_MUNICIPIO) ficam: só sai o que tem prefixo ou sufixo de configuração.
-        $texto = (string) preg_replace('/\b(?:(?:APP|DB|MAIL|IRIS|REDIS|QUEUE|CACHE|SESSION|AWS|HORIZON|PORTAL|SMTP|LOG|BROADCAST|FILESYSTEM|PUSHER|SANCTUM|TELESCOPE|DROPBOX|PGSQL)_[A-Z0-9_]+|[A-Z][A-Z0-9_]*_(?:KEY|SECRET|TOKEN|PASSWORD|PASS|HOST|PORT|URL|USER|USERNAME|DATABASE|CHAVE|SENHA))\b/', '[configuração]', $texto);
+        $texto = (string) preg_replace('/\b(?:(?:APP|DB|MAIL|IRIS|REDIS|QUEUE|CACHE|SESSION|AWS|HORIZON|PORTAL|SMTP|LOG|BROADCAST|FILESYSTEM|PUSHER|SANCTUM|TELESCOPE|DROPBOX|PGSQL|PROTESTO|OPENAI|SPC)_[A-Z0-9_]+|[A-Z][A-Z0-9_]*_(?:KEY|SECRET|TOKEN|PASSWORD|PASS|HOST|HOSTS|PORT|URL|USER|USERNAME|DATABASE|CHAVE|SENHA))\b/', '[configuração]', $texto);
 
         return $texto;
     }
