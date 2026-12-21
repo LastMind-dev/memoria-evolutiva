@@ -13,31 +13,27 @@ use InvalidArgumentException;
  * para outro fica em `iris.documentacao` do `padrao.json`; o resto muda no molde da biblioteca e vale para todos.
  * `memoria iris verificar` reprova o build quando este arquivo difere do que a biblioteca gera.
  *
- * A Iris lê a documentação do sistema. Lê o `docs/` publicado junto com o código, então descreve o que está NESTE
- * servidor — nada do que ainda está em homologação.
+ * A Iris lê TODA a documentação verificada do sistema, e cada pessoa recebe só o que a permissão dela no sistema
+ * alcança. Lê o `docs/` publicado junto com o código, então descreve o que está NESTE servidor.
  *
- * Só uma lista fechada entra (regras de negócio, produto e glossário); cronologia, runbooks, evidências, arquitetura,
- * políticas e gerados ficam de fora porque falam de desenvolvimento, servidores e operação.
- *
- * E, dentro dessa lista, só o documento que o próprio CABEÇALHO libera (regra do padrão memoria-evolutiva para o
- * perfil `atendimento`) — quem decide é quem escreve e revisa o documento, nunca o modelo:
- *  - `classificacao: publico` (sem classificação = `interno`), ou outra de config('iris.documentacao.classificacoes');
+ * Quem decide é o CABEÇALHO do documento, escrito e revisado por gente, nunca o modelo. Um documento só é entregue se:
  *  - `status: verificado` (rascunho e superado não são regra do sistema);
- *  - `audience`, se preenchida, com `atendimento` ou `iris`; `produtos`, se preenchida, com `«PRODUTO»`;
- *  - `tenants` preenchida (documento de uma prefeitura só) fica de fora nesta etapa.
+ *  - `classificacao` é `publico` ou `interno` (sem o campo vale `interno`); `restrito` nunca sai;
+ *  - `produtos`, se preenchida, tem `«PRODUTO»`; `tenants` preenchida (documento de uma prefeitura só) fica de fora;
+ *  - `acesso` diz quem lê: `todos` (qualquer pessoa que usa o sistema) ou uma lista de rotas — a pessoa recebe o
+ *    documento quando o sistema a deixa abrir pelo menos uma delas, pela MESMA conferência das telas (`$podeAbrir`).
+ *    Sem `acesso`, o documento só sai se for `publico`; documento `interno` sem `acesso` não é entregue a ninguém.
  *
- * Mesmo assim, o texto passa por um filtro que troca endereços IP, nomes de máquina, caminhos de servidor, nomes de
- * configuração e valores de senha/chave por marcadores, porque quem lê a resposta é a pessoa da prefeitura.
+ * Ficam sempre de fora `gerado/`, `_templates/` e `_arquivo/`. Mesmo no que é entregue, o texto passa por um filtro
+ * que troca endereço IP, nome de máquina, caminho de servidor, nome de configuração e valor de senha/chave por
+ * marcadores, porque quem lê a resposta é a pessoa da prefeitura.
  */
 class «CLASSE»
 {
     public const NOME = 'documentacao';
 
-    /** Pastas (relativas a docs/) e arquivos que a Iris pode ler. */
-    private const PERMITIDOS = ['funcional/', 'produto/', 'GLOSSARIO.md'];
-
-    /** Público-alvo que vale para a Iris (perfil `atendimento` do padrão). */
-    private const PUBLICO_ALVO = ['atendimento', 'iris'];
+    /** Pastas (relativas a docs/) que nunca são lidas: derivados, moldes e arquivo morto. */
+    private const FORA = ['gerado/', '_templates/', '_arquivo/'];
 
     private const PRODUTO = '«PRODUTO»';
 
@@ -61,7 +57,7 @@ class «CLASSE»
     public static function definicao(): array
     {
         return ['name' => self::NOME,
-            'description' => 'Documentação do «SISTEMA» publicada neste servidor e liberada para quem usa o sistema: «ASSUNTOS», e o glossário. Use para "como funciona", "qual a regra", "como faço". Sem `busca` nem `documento`, lista os documentos; com `busca`, devolve os trechos mais relevantes; com `documento` (ex.: «EXEMPLO_DOCUMENTO»), o documento inteiro. Explique com as suas palavras e diga de qual documento veio.',
+            'description' => 'Documentação do «SISTEMA» publicada neste servidor, já recortada pelo que ESTA pessoa pode ver no sistema: «ASSUNTOS», e o glossário. Use para "como funciona", "qual a regra", "como faço". Sem `busca` nem `documento`, lista os documentos; com `busca`, devolve os trechos mais relevantes; com `documento` (ex.: «EXEMPLO_DOCUMENTO»), o documento inteiro. Explique com as suas palavras e diga de qual documento veio.',
             'inputSchema' => ['type' => 'object', 'properties' => [
                 'escopo' => ['type' => 'string', 'description' => 'O `escopo` recebido no pedido (obrigatório em toda chamada).'],
                 'busca' => ['type' => 'string', 'description' => 'Palavras do assunto (ex.: "«EXEMPLO_BUSCA»").'],
@@ -71,11 +67,12 @@ class «CLASSE»
 
     /**
      * @param  array<string, mixed>  $args
+     * @param  callable(string): bool  $podeAbrir  a pessoa da pergunta abre esta rota no sistema?
      * @return array<string, mixed>
      */
-    public function executar(array $args): array
+    public function executar(array $args, callable $podeAbrir): array
     {
-        $docs = $this->documentos();
+        $docs = $this->documentos($podeAbrir);
         $id = trim((string) ($args['documento'] ?? ''));
         $busca = trim((string) ($args['busca'] ?? ''));
 
@@ -97,7 +94,7 @@ class «CLASSE»
         if ($busca === '') {
             return ['documentos' => array_map(fn (array $d): array => ['documento' => $d['id'], 'titulo' => $d['titulo'], 'verificado_em' => $d['verificado_em']], $docs),
                 'como_usar' => $docs === []
-                    ? 'Ainda não há documentação liberada para a Iris neste sistema. Diga que a regra não está documentada; não invente.'
+                    ? 'Não há documentação liberada para esta pessoa neste sistema. Diga que a regra não está documentada; não invente.'
                     : 'Chame de novo com `busca` (palavras do assunto) ou `documento` (o id).'];
         }
 
@@ -144,70 +141,114 @@ class «CLASSE»
             'sem_resultado' => $trechos === [] ? 'Nada na documentação sobre isso. Diga que não está documentado; não invente a regra.' : null];
     }
 
-    /** @return list<array{id: string, titulo: string, verificado_em: string, texto: string}> */
-    public function documentos(): array
+    /**
+     * Os documentos que ESTA pessoa recebe.
+     *
+     * @param  callable(string): bool  $podeAbrir
+     * @return list<array{id: string, titulo: string, verificado_em: string, texto: string}>
+     */
+    public function documentos(callable $podeAbrir): array
     {
-        $lista = [];
-        foreach (self::PERMITIDOS as $item) {
-            $caminho = $this->raiz.'/'.$item;
-            $arquivos = str_ends_with($item, '/') ? (glob($caminho.'*.md') ?: []) : (is_file($caminho) ? [$caminho] : []);
-            sort($arquivos);
-            foreach ($arquivos as $arquivo) {
-                $real = realpath($arquivo);
-                if ($real === false || ! str_starts_with($real, (realpath($this->raiz) ?: $this->raiz).'/')) {
-                    continue;
-                }
-                $bruto = str_replace("\r\n", "\n", (string) file_get_contents($real));
-                [$meta, $corpo] = self::frontmatter($bruto);
-                if (! self::liberado($meta)) {
-                    continue;
-                }
-                $id = is_string($meta['id'] ?? null) && $meta['id'] !== '' ? $meta['id'] : pathinfo($real, PATHINFO_FILENAME);
-                $titulo = is_string($meta['titulo'] ?? null) && $meta['titulo'] !== '' ? $meta['titulo'] : $id;
-                $verificadoEm = is_string($meta['verificado_em'] ?? null) ? $meta['verificado_em'] : '';
-                $lista[] = ['id' => $id, 'titulo' => self::filtrar($titulo), 'verificado_em' => $verificadoEm, 'texto' => self::filtrar($corpo)];
+        $raiz = realpath($this->raiz);
+        if ($raiz === false || ! is_dir($raiz)) {
+            return [];
+        }
+        $arquivos = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($raiz, \FilesystemIterator::SKIP_DOTS)) as $arquivo) {
+            $relativo = str_replace('\\', '/', substr($arquivo->getPathname(), strlen($raiz) + 1));
+            if ($arquivo->isFile() && ! $arquivo->isLink() && str_ends_with($relativo, '.md') && ! self::fora($relativo)) {
+                $arquivos[$relativo] = $arquivo->getPathname();
             }
+        }
+        ksort($arquivos);
+
+        // Muitos documentos citam a mesma rota: cada uma é conferida uma vez por chamada.
+        $memo = [];
+        $pode = function (string $rota) use (&$memo, $podeAbrir): bool {
+            return $memo[$rota] ??= $podeAbrir($rota) === true;
+        };
+
+        $lista = [];
+        foreach ($arquivos as $caminho) {
+            $real = realpath($caminho);
+            if ($real === false || ! str_starts_with($real, $raiz.DIRECTORY_SEPARATOR)) {
+                continue;
+            }
+            $bruto = str_replace("\r\n", "\n", (string) file_get_contents($real));
+            [$meta, $corpo] = self::frontmatter($bruto);
+            if (! self::liberado($meta, $pode)) {
+                continue;
+            }
+            $id = is_string($meta['id'] ?? null) && $meta['id'] !== '' ? $meta['id'] : pathinfo($real, PATHINFO_FILENAME);
+            $titulo = is_string($meta['titulo'] ?? null) && $meta['titulo'] !== '' ? $meta['titulo'] : $id;
+            $verificadoEm = is_string($meta['verificado_em'] ?? null) ? $meta['verificado_em'] : '';
+            $lista[] = ['id' => $id, 'titulo' => self::filtrar($titulo), 'verificado_em' => $verificadoEm, 'texto' => self::filtrar($corpo)];
         }
 
         return $lista;
     }
 
+    private static function fora(string $relativo): bool
+    {
+        foreach (self::FORA as $pasta) {
+            if (str_starts_with($relativo, $pasta)) {
+                return true;
+            }
+        }
+
+        // Pasta ou arquivo oculto e dependências de terceiros nunca são documentação do sistema.
+        return preg_match('#(?:^|/)(?:\.|node_modules/)#', $relativo) === 1;
+    }
+
     /**
-     * A regra do padrão memoria-evolutiva para o perfil de atendimento, lida do cabeçalho do documento.
+     * O cabeçalho libera este documento para a pessoa da pergunta?
      *
      * @param  array<string, string|list<string>>  $meta
+     * @param  callable(string): bool  $podeAbrir
      */
-    public static function liberado(array $meta): bool
+    public static function liberado(array $meta, callable $podeAbrir): bool
     {
-        $classificacoes = array_map('strval', (array) config('iris.documentacao.classificacoes', ['publico']));
-        $classificacao = is_string($meta['classificacao'] ?? null) ? mb_strtolower($meta['classificacao']) : 'interno';
-        if (! in_array($classificacao, $classificacoes, true) || in_array($classificacao, ['restrito', 'secreto-nao-indexar'], true)) {
-            return false;
-        }
         if (! is_string($meta['status'] ?? null) || mb_strtolower($meta['status']) !== 'verificado') {
             return false;
         }
-        $audience = self::lista($meta['audience'] ?? []);
-        if ($audience !== [] && array_intersect($audience, self::PUBLICO_ALVO) === []) {
+        $classificacao = is_string($meta['classificacao'] ?? null) ? mb_strtolower($meta['classificacao']) : 'interno';
+        if (! in_array($classificacao, ['publico', 'interno'], true)) {
             return false;
         }
         $produtos = self::lista($meta['produtos'] ?? []);
         if ($produtos !== [] && ! in_array(self::PRODUTO, $produtos, true)) {
             return false;
         }
+        if (self::lista($meta['tenants'] ?? []) !== []) {
+            return false;
+        }
 
-        return self::lista($meta['tenants'] ?? []) === [];
+        $acesso = self::lista($meta['acesso'] ?? [], false);
+        if ($acesso === []) {
+            return $classificacao === 'publico';
+        }
+        foreach ($acesso as $rota) {
+            if (mb_strtolower($rota) === 'todos' || $podeAbrir($rota) === true) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return list<string> */
-    private static function lista(mixed $valor): array
+    private static function lista(mixed $valor, bool $minusculas = true): array
     {
         if (is_string($valor)) {
             $valor = preg_split('/\s*,\s*/', trim($valor, " \t[]")) ?: [];
         }
 
         return array_values(array_filter(
-            array_map(fn (mixed $v): string => mb_strtolower(trim((string) $v, " \t'\"")), (array) $valor),
+            array_map(function (mixed $v) use ($minusculas): string {
+                $v = trim((string) $v, " \t'\"");
+
+                return $minusculas ? mb_strtolower($v) : $v;
+            }, (array) $valor),
             fn (string $v): bool => $v !== ''
         ));
     }
@@ -279,7 +320,7 @@ class «CLASSE»
                 if ($valor === '' || $valor === '[]') {
                     $meta[$chave] = [];
                 } elseif ($valor[0] === '[') {
-                    $meta[$chave] = self::lista($valor);
+                    $meta[$chave] = self::lista($valor, false);
                 } else {
                     $meta[$chave] = trim($valor, " \t'\"");
                 }

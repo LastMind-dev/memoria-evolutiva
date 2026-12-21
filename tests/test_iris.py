@@ -59,10 +59,14 @@ class IrisTest(unittest.TestCase):
         self.assertIn("class DocumentacaoIris\n", php)
         self.assertNotIn("\r", php)
 
-    def test_cronologia_fica_fora_da_lista_que_a_iris_le(self) -> None:
+    def test_quem_decide_e_a_permissao_do_sistema_e_nao_uma_lista_de_pastas(self) -> None:
         php = iris.renderizar(CFG)
-        lista = re.search(r"PERMITIDOS = \[(.*?)\];", php).group(1)
-        self.assertEqual(lista, "'funcional/', 'produto/', 'GLOSSARIO.md'")
+        self.assertIn("public function executar(array $args, callable $podeAbrir): array", php)
+        self.assertIn("public static function liberado(array $meta, callable $podeAbrir): bool", php)
+        self.assertEqual(re.search(r"FORA = \[(.*?)\];", php).group(1), "'gerado/', '_templates/', '_arquivo/'")
+        self.assertNotIn("PERMITIDOS", php)
+        # A regra não pode ser afrouxada por configuração do servidor.
+        self.assertNotIn("config(", php)
 
     def test_classe_e_conferencia_com_outro_nome(self) -> None:
         cfg = dict(CFG, namespace="App\\Iris\\Tools", numeros="App\\Iris\\Guards\\NumberCheck::extract", numeros_campo="value")
