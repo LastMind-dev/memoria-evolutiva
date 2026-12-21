@@ -47,7 +47,7 @@ sem `vendor/` e sem `.env`.
 | Mapa | Fonte |
 |---|---|
 | banco | `Schema::create` e `Schema::table` (o `up()` e os métodos que ele chama, com `dropColumn` aplicado; o `down()` não); `CREATE TABLE`, `COMMENT ON TABLE` e `COMMENT ON COLUMN` em `.sql` ou em string PHP; models com `protected $table` (e `$fillable` quando não há outra definição) |
-| rotas | arquivos sob `routes/`, com prefixo, nome, controlador e middleware herdados dos grupos do mesmo arquivo |
+| rotas | arquivos sob `routes/`, com prefixo, nome, controlador e middleware herdados dos grupos do mesmo arquivo e, quando o arquivo é incluído por outro com `require __DIR__.'/x.php'`, dos grupos de quem o inclui |
 | telas | `resources/views/**/*.blade.php`, chamadas com `view('nome')`; páginas de Inertia em `resources/js/pages/**` (`.vue`, `.tsx`, `.jsx`, `.svelte`), chamadas com `Inertia::render('pasta/Pagina')` |
 | comandos | classes com `protected $signature` |
 

@@ -197,6 +197,25 @@ class SistemaTest(unittest.TestCase):
         self.assertEqual(self.rota("/api/ping")["acao"], "PingController@ver")
         self.assertFalse([r for r in sistema.mapa()["rotas"] if "morta" in r["uri"]])
 
+    def test_arquivo_incluido_com_require_herda_o_grupo_de_quem_inclui(self) -> None:
+        self.escrever("routes/web.php", ROTAS + "Route::prefix('academia')->name('academia.')"
+                      "->middleware('auth')->group(function () {\n"
+                      "    require __DIR__.'/academia.php';\n});\n")
+        self.escrever("routes/academia.php", "<?php\nRoute::middleware('papel:dono')->group(function () {\n"
+                      "    require __DIR__.'/academia-conteudo.php';\n});\n"
+                      "Route::get('/alunos', 'AlunoController@index')->name('alunos.index');\n")
+        self.escrever("routes/academia-conteudo.php",
+                      "<?php\nRoute::get('/conteudo', 'ConteudoController@index')->name('conteudo.index');\n")
+        self.limpar()
+        alunos = self.rota("/academia/alunos")
+        self.assertEqual((alunos["nome"], alunos["middleware"]), ("academia.alunos.index", ["auth"]))
+        conteudo = self.rota("/academia/conteudo")
+        self.assertEqual((conteudo["nome"], conteudo["middleware"]),
+                         ("academia.conteudo.index", ["auth", "papel:dono"]))
+        self.assertEqual(conteudo["fonte"], "routes/academia-conteudo.php:2")
+        # O arquivo incluído não é lido de novo sozinho, sem o grupo.
+        self.assertFalse([r for r in sistema.mapa()["rotas"] if r["uri"] in ("/alunos", "/conteudo")])
+
     # ------------------------------------------------------ telas e comandos
     def test_telas_separam_apoio_e_acham_quem_chama(self) -> None:
         telas = {t["nome"]: t for t in sistema.mapa()["telas"]}

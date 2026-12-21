@@ -629,10 +629,30 @@ def _junta_uri(*partes: str) -> str:
     return "/" + "/".join(p.strip("/") for p in partes if p and p.strip("/"))
 
 
-def _rotas_do_arquivo(rel: str, texto: str, prefixo_arquivo: str) -> list[dict]:
+_RX_INCLUSAO = re.compile(r"\b(?:require|include)(?:_once)?\s*\(?\s*__DIR__\s*\.\s*['\"]/([^'\"]+\.php)['\"]")
+
+
+def _inclusoes(rel: str, limpo: str) -> list[tuple[int, str]]:
+    """Arquivos de rota que este inclui com `require __DIR__.'/x.php'`, e em que posição."""
+    pasta = Path(rel).parent
+    achados = []
+    for m in _RX_INCLUSAO.finditer(limpo):
+        alvo = (pasta / m.group(1)).as_posix()
+        if (Path(raiz()) / alvo).is_file():
+            achados.append((m.start(), alvo))
+    return achados
+
+
+def _rotas_do_arquivo(rel: str, texto: str, prefixo_arquivo: str,
+                      herdados: list[dict] | None = None,
+                      visitados: frozenset[str] = frozenset()) -> list[dict]:
+    """`herdados` são os grupos do arquivo que incluiu este com `require`: o Laravel aplica
+    o prefixo, o nome e o middleware do grupo às rotas do arquivo incluído."""
     limpo = sem_comentarios(texto)
+    herdados = herdados or []
     rotas: list[dict] = []
     pilha: list[tuple[int, dict]] = []            # (posição em que o grupo fecha, atributos)
+    faixas: list[tuple[int, int, dict]] = []      # (abre, fecha, atributos) de todo grupo do arquivo
     for m in _RX_ROTA.finditer(limpo):
         p = m.start()
         while pilha and pilha[-1][0] < p:
@@ -661,7 +681,9 @@ def _rotas_do_arquivo(rel: str, texto: str, prefixo_arquivo: str) -> list[dict]:
         cabeca = limpo[p: abre_corpo if abre_corpo != -1 else fim]
         if abre_corpo != -1 and re.search(r"(?:->|::)group\(", cabeca):
             fecha = _fecha(limpo, abre_corpo)
-            pilha.append((fecha if fecha != -1 else n, _atributos_de_grupo(cabeca)))
+            atributos = _atributos_de_grupo(cabeca)
+            pilha.append((fecha if fecha != -1 else n, atributos))
+            faixas.append((abre_corpo, fecha if fecha != -1 else n, atributos))
             continue
         instrucao = cabeca
         if abre_corpo != -1:                       # rota com closure: o resto vem depois do corpo
@@ -684,7 +706,7 @@ def _rotas_do_arquivo(rel: str, texto: str, prefixo_arquivo: str) -> list[dict]:
                        "redirect": "GET", "any": "ANY"}.get(verbo, verbo.upper())
             uri = s[0] if s else ""
         proprio = _atributos_de_grupo(instrucao[:v.start()] + instrucao[fim_args + 1 if fim_args != -1 else len(instrucao):])
-        grupos = [g for _, g in pilha]
+        grupos = herdados + [g for _, g in pilha]
         controlador = next((g["controlador"] for g in reversed(grupos) if g["controlador"]), "")
         controlador = proprio["controlador"] or controlador
         nome = "".join(g["nome"] for g in grupos) + proprio["nome"]
@@ -704,14 +726,23 @@ def _rotas_do_arquivo(rel: str, texto: str, prefixo_arquivo: str) -> list[dict]:
             "middleware": middleware,
             "fonte": f"{rel}:{_linha(limpo, p)}",
         })
+    for pos, alvo in _inclusoes(rel, limpo):
+        if alvo in visitados or alvo == rel:
+            continue
+        dentro = [g for abre, fecha, g in sorted(faixas, key=lambda f: f[0]) if abre < pos < fecha]
+        rotas += _rotas_do_arquivo(alvo, _ler(alvo), prefixo_arquivo, herdados + dentro,
+                                   visitados | {rel})
     return rotas
 
 
 def coletar_rotas() -> list[dict]:
     rotas: list[dict] = []
-    for rel in _fontes((".php",)):
-        partes = Path(rel).parts
-        if "routes" not in partes[:-1] or "Route::" not in (texto := _ler(rel)):
+    arquivos = [rel for rel in _fontes((".php",)) if "routes" in Path(rel).parts[:-1]]
+    # Arquivo incluído por outro é lido dentro de quem o inclui, com os grupos herdados.
+    incluidos = {alvo for rel in arquivos for _, alvo in _inclusoes(rel, sem_comentarios(_ler(rel)))}
+    for rel in arquivos:
+        texto = _ler(rel)
+        if rel in incluidos or ("Route::" not in texto and "__DIR__" not in texto):
             continue
         # Convenção do Laravel: `routes/api.php` é servido sob `/api`.
         rotas += _rotas_do_arquivo(rel, texto, "api" if Path(rel).name == "api.php" else "")
