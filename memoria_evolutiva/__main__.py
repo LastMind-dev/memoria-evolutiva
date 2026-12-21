@@ -35,6 +35,7 @@ Compatibilidade: memoria instalar
   verificar  estrutura + catraca + bancos + adaptadores + avaliação + skill
   autoteste  quebra uma cópia de propósito e confere que os validadores reclamam
   skill      [--conferir] [--saida=DIR]  gera a peça de procedimento a partir do runbook
+  iris       [gerar|verificar]  ferramenta `documentacao` da Iris, igual em todos os sistemas
 
 Rode a partir da raiz do projeto; na primeira instalação, o padrao.json será criado ali.
 """
@@ -125,6 +126,9 @@ def _executar() -> int:
     if cmd == "skill":
         from . import skill
         return skill.main(resto)
+    if cmd == "iris":
+        from . import iris
+        return iris.main(resto)
 
     sys.stderr.write(AJUDA)
     return 0 if cmd is None else 2
