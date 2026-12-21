@@ -18,11 +18,18 @@ permissão dela no sistema alcança. Quem decide é o cabeçalho do documento:
 |---|---|
 | `status` | só `verificado` é entregue |
 | `classificacao` | `publico` ou `interno` (sem o campo vale `interno`); `restrito` nunca sai |
-| `acesso` | `todos`, ou uma lista de rotas do sistema: a pessoa recebe o documento quando o sistema a deixa abrir pelo menos uma delas |
+| `acesso` | `todos` (qualquer pessoa que usa o sistema), `ninguem` (documento da equipe) ou uma lista de rotas do sistema: a pessoa recebe o documento quando o sistema a deixa abrir pelo menos uma delas |
 | `produtos`, `tenants` | `produtos` vazio ou com o produto do sistema; documento com `tenants` fica de fora |
 
 - Documento `interno` sem `acesso` não é entregue a ninguém. Documento `publico` sem
   `acesso` vale como `todos`.
+- `memoria validar` confere o campo: `todos` e `ninguem` não se misturam com rotas, e cada
+  rota precisa existir no mapa do sistema (`docs/gerado/mapa-rotas.md`). Rota de recurso
+  se cita pela ação (`trips.index`). Rota que não existe reprova, porque fecharia o
+  documento para todos sem aviso.
+- Documento verificado sem `acesso` é decisão pendente. Para congelar e ir zerando, declare
+  na catraca um contador `arquivo_sem_padrao` que exige `^acesso:` (exemplo em
+  `docs/politicas/CONTEUDO.md` dos sistemas).
 - "A pessoa abre esta rota?" é respondido pelo sistema, com a mesma conferência das telas.
   A ferramenta recebe essa função a cada chamada (`$podeAbrir`); não há configuração de
   servidor que afrouxe a regra.

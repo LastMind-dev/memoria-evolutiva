@@ -39,6 +39,7 @@ def main() -> int:
     erros: list[str] = []
     avisos: list[str] = []
     legados: list[str] = []
+    rotas_do_sistema: set[str] | None = None
     fora_da_regua: list[str] = []
     ids_vistos: dict[str, str] = {}
     por_id: dict[str, dict] = {}
@@ -348,6 +349,15 @@ def main() -> int:
         if (acesso is not None and acesso["classificacao"] == "publico"
                 and fm.get("classificacao") != "publico"):
             erros.append(f"{rel}: documento público precisa declarar `classificacao: publico`")
+
+        # Quem recebe o documento pela Iris do sistema (ver IRIS.md). Rota que não
+        # existe fecha o documento para todos sem aviso — por isso é erro, não aviso.
+        if "acesso" in fm:
+            from . import iris
+            if rotas_do_sistema is None:
+                rotas_do_sistema = iris.nomes_de_rota()
+            for problema in iris.problemas_de_acesso(fm["acesso"], rotas_do_sistema):
+                erros.append(f"{rel}: {problema}")
 
         if fm.get("id"):
             if fm["id"] in ids_vistos:

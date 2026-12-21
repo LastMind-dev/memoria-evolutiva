@@ -179,6 +179,66 @@ def verificar(silencioso: bool = False) -> int:
     return 0
 
 
+# ─────────────────────────────────────────────────── campo `acesso` do cabeçalho
+
+ACESSO_FIXOS = ("todos", "ninguem")
+_ACOES_DE_RECURSO = ("index", "create", "store", "show", "edit", "update", "destroy")
+_RX_ROTA_NOME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,119}")
+
+
+def valores_de_acesso(valor: object) -> list[str]:
+    """`acesso` como lista: aceita `todos`, lista em linhas e lista na mesma linha."""
+    if valor in (None, "", []):
+        return []
+    if isinstance(valor, str):
+        valor = [p for p in valor.strip().strip("[]").split(",")]
+    return [str(v).strip().strip("\"'") for v in valor if str(v).strip().strip("\"'")]
+
+
+def nomes_de_rota() -> set[str]:
+    """Nomes de rota do sistema, como o mapa os lê. Recurso entra como `prefixo.*`."""
+    from . import sistema
+
+    return {r["nome"] for r in sistema.coletar_rotas() if r.get("nome")}
+
+
+def _rota_existe(rota: str, nomes: set[str]) -> bool:
+    if rota in nomes:
+        return True
+    prefixo, _, acao = rota.rpartition(".")
+    return bool(prefixo) and acao in _ACOES_DE_RECURSO and f"{prefixo}.*" in nomes
+
+
+def problemas_de_acesso(valor: object, nomes: set[str]) -> list[str]:
+    """O que está errado no `acesso` de um documento (lista vazia = nada).
+
+    Rota que não existe é o erro que importa: o documento ficaria fechado para todo
+    mundo sem ninguém perceber, porque nenhuma permissão alcança uma rota inexistente.
+    """
+    itens = valores_de_acesso(valor)
+    if not itens:
+        return ["`acesso` está vazio: use `todos`, `ninguem` ou uma lista de rotas"]
+    fixos = [i for i in itens if i.lower() in ACESSO_FIXOS]
+    if fixos:
+        if len(itens) > 1:
+            return [f"`acesso: {fixos[0]}` não se mistura com outros valores"]
+        if fixos[0] not in ACESSO_FIXOS:
+            return [f"`acesso` se escreve em minúsculas: `{fixos[0].lower()}`"]
+        return []
+    problemas = []
+    if len(set(itens)) != len(itens):
+        problemas.append("`acesso` tem rota repetida")
+    for rota in sorted(set(itens)):
+        if not _RX_ROTA_NOME.fullmatch(rota):
+            problemas.append(f"`acesso` tem valor que não é nome de rota: `{rota[:40]}`")
+        elif not _rota_existe(rota, nomes):
+            problemas.append(
+                f"`acesso` cita a rota `{rota}`, que não existe no sistema "
+                "(veja docs/gerado/mapa-rotas.md)"
+            )
+    return problemas
+
+
 def main(argv: list[str]) -> int:
     acao = argv[0] if argv else "verificar"
     if len(argv) > 1 or acao not in ("gerar", "verificar"):

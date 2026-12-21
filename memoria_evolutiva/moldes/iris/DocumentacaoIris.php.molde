@@ -20,9 +20,10 @@ use InvalidArgumentException;
  *  - `status: verificado` (rascunho e superado não são regra do sistema);
  *  - `classificacao` é `publico` ou `interno` (sem o campo vale `interno`); `restrito` nunca sai;
  *  - `produtos`, se preenchida, tem `«PRODUTO»`; `tenants` preenchida (documento de uma prefeitura só) fica de fora;
- *  - `acesso` diz quem lê: `todos` (qualquer pessoa que usa o sistema) ou uma lista de rotas — a pessoa recebe o
- *    documento quando o sistema a deixa abrir pelo menos uma delas, pela MESMA conferência das telas (`$podeAbrir`).
- *    Sem `acesso`, o documento só sai se for `publico`; documento `interno` sem `acesso` não é entregue a ninguém.
+ *  - `acesso` diz quem lê: `todos` (qualquer pessoa que usa o sistema), `ninguem` (documento da equipe) ou uma lista
+ *    de rotas — a pessoa recebe o documento quando o sistema a deixa abrir pelo menos uma delas, pela MESMA
+ *    conferência das telas (`$podeAbrir`). Sem `acesso`, o documento só sai se for `publico`; documento `interno`
+ *    sem `acesso` não é entregue a ninguém.
  *
  * Ficam sempre de fora `gerado/`, `_templates/` e `_arquivo/`. Mesmo no que é entregue, o texto passa por um filtro
  * que troca endereço IP, nome de máquina, caminho de servidor, nome de configuração e valor de senha/chave por
@@ -226,6 +227,9 @@ class «CLASSE»
         $acesso = self::lista($meta['acesso'] ?? [], false);
         if ($acesso === []) {
             return $classificacao === 'publico';
+        }
+        if (in_array('ninguem', array_map('mb_strtolower', $acesso), true)) {
+            return false;
         }
         foreach ($acesso as $rota) {
             if (mb_strtolower($rota) === 'todos' || $podeAbrir($rota) === true) {

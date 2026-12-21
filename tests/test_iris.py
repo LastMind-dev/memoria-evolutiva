@@ -126,6 +126,54 @@ class IrisTest(unittest.TestCase):
         self.assertEqual(self._mudo(iris.main, ["verificar"])[0], 0)
         self.assertEqual(self._mudo(iris.main, ["gerar"])[0], 0)
 
+    def test_ninguem_fecha_o_documento_no_molde(self) -> None:
+        php = iris.renderizar(CFG)
+        self.assertIn("if (in_array('ninguem', array_map('mb_strtolower', $acesso), true)) {", php)
+
+    def test_acesso_aceita_todos_ninguem_e_rotas_que_existem(self) -> None:
+        nomes = {"trips.*", "reports.index", "daily-closings.index"}
+        for valor in ("todos", "ninguem", ["trips.index", "reports.index"],
+                      "[trips.show, daily-closings.index]"):
+            self.assertEqual(iris.problemas_de_acesso(valor, nomes), [], valor)
+
+    def test_acesso_reprova_rota_que_nao_existe(self) -> None:
+        nomes = {"trips.*", "reports.index"}
+        for valor in (["trips.aprovar"], ["viagens.index"], ["reports"], ["reports.show"]):
+            problemas = iris.problemas_de_acesso(valor, nomes)
+            self.assertEqual(len(problemas), 1, valor)
+            self.assertIn("não existe no sistema", problemas[0])
+
+    def test_acesso_reprova_vazio_mistura_repeticao_e_maiusculas(self) -> None:
+        nomes = {"reports.index"}
+        self.assertIn("vazio", iris.problemas_de_acesso([], nomes)[0])
+        self.assertIn("não se mistura", iris.problemas_de_acesso(["todos", "reports.index"], nomes)[0])
+        self.assertIn("minúsculas", iris.problemas_de_acesso("Todos", nomes)[0])
+        self.assertIn("repetida", iris.problemas_de_acesso(["reports.index", "reports.index"], nomes)[0])
+        self.assertIn("não é nome de rota", iris.problemas_de_acesso(["a b; drop"], nomes)[0])
+
+    def test_validar_cobra_o_acesso_do_cabecalho(self) -> None:
+        from memoria_evolutiva import validar
+
+        tmp = self._projeto(None)
+        (tmp / "routes").mkdir()
+        (tmp / "routes" / "web.php").write_text(
+            "<?php\nRoute::get('/relatorios', [R::class, 'index'])->name('reports.index');\n",
+            encoding="utf-8")
+        (tmp / "docs").mkdir()
+
+        def doc(acesso: str) -> None:
+            (tmp / "docs" / "FDD-0001.md").write_text(
+                "---\nid: FDD-0001\nstatus: rascunho\n" + acesso + "---\n# T\n", encoding="utf-8")
+            lib.limpar_caches()
+
+        doc("acesso:\n  - reports.index\n")
+        rc, saida = self._mudo(validar.main)
+        self.assertNotIn("acesso", saida)
+        doc("acesso:\n  - relatorios.index\n")
+        rc, saida = self._mudo(validar.main)
+        self.assertEqual(rc, 1)
+        self.assertIn("cita a rota `relatorios.index`, que não existe no sistema", saida)
+
 
 if __name__ == "__main__":
     unittest.main()
