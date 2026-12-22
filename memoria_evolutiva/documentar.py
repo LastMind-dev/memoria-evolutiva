@@ -62,6 +62,8 @@ def _frontmatter(id_: str, tipo: str, projeto: str, titulo_: str,
         f"titulo: {titulo_}\n"
         "status: verificado\n"
         "classificacao: interno\n"
+        # Documento do método e do estado do projeto: é da equipe, a Iris não entrega (IRIS.md).
+        "acesso: ninguem\n"
         f"verificado_em: {date.today().isoformat()}\n"
         f"verificado_commit: {commit}\n"
         f"gerenciado_por: {GERENCIADOR}\n"
