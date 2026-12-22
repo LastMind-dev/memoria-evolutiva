@@ -1,0 +1,380 @@
+<?php
+
+declare(strict_types=1);
+
+namespace «NAMESPACE»;
+
+use «NUMEROS_CLASSE»;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+
+/**
+ * ARQUIVO GERADO por `memoria iris gerar` (biblioteca memoria-evolutiva). NÃO EDITE AQUI: o que muda de um sistema
+ * para outro fica em `iris.documentacao` do `padrao.json`; o resto muda no molde da biblioteca e vale para todos.
+ * `memoria iris verificar` reprova o build quando este arquivo difere do que a biblioteca gera.
+ *
+ * A Iris lê TODA a documentação verificada do sistema, e cada pessoa recebe só o que a permissão dela no sistema
+ * alcança. Lê o `docs/` publicado junto com o código, então descreve o que está NESTE servidor.
+ *
+ * Quem decide é o CABEÇALHO do documento, escrito e revisado por gente, nunca o modelo. Um documento só é entregue se:
+ *  - `status: verificado` (rascunho e superado não são regra do sistema);
+ *  - `classificacao` é `publico` ou `interno` (sem o campo vale `interno`); `restrito` nunca sai;
+ *  - `produtos`, se preenchida, tem `«PRODUTO»`; `tenants` preenchida (documento de uma prefeitura só) fica de fora;
+ *  - `acesso` diz quem lê: `todos` (qualquer pessoa que usa o sistema), `ninguem` (documento da equipe) ou uma lista
+ *    de rotas — a pessoa recebe o documento quando o sistema a deixa abrir pelo menos uma delas, pela MESMA
+ *    conferência das telas (`$podeAbrir`). Sem `acesso`, o documento só sai se for `publico`; documento `interno`
+ *    sem `acesso` não é entregue a ninguém.
+ *
+ * Ficam sempre de fora `gerado/`, `_templates/` e `_arquivo/`. Mesmo no que é entregue, o texto passa por um filtro
+ * que troca endereço IP, nome de máquina, caminho de servidor, nome de configuração e valor de senha/chave por
+ * marcadores, porque quem lê a resposta é a pessoa da prefeitura.
+ */
+class «CLASSE»
+{
+    public const NOME = 'documentacao';
+
+    /** Pastas (relativas a docs/) que nunca são lidas: derivados, moldes e arquivo morto. */
+    private const FORA = ['gerado/', '_templates/', '_arquivo/'];
+
+    private const PRODUTO = '«PRODUTO»';
+
+    private const MAX_TRECHOS = 6;
+
+    private const MAX_TRECHO = 1800;
+
+    private const MAX_DOCUMENTO = 24000;
+
+    /** Domínios públicos que podem aparecer no texto; qualquer outro vira marcador. */
+    private const DOMINIOS_PUBLICOS = [«DOMINIOS»];
+
+    private readonly string $raiz;
+
+    public function __construct(?string $raiz = null)
+    {
+        $this->raiz = rtrim($raiz ?? base_path('docs'), '/');
+    }
+
+    /** @return array{name: string, description: string, inputSchema: array<string, mixed>} */
+    public static function definicao(): array
+    {
+        return ['name' => self::NOME,
+            'description' => 'Documentação do «SISTEMA» publicada neste servidor, já recortada pelo que ESTA pessoa pode ver no sistema: «ASSUNTOS», e o glossário. Use para "como funciona", "qual a regra", "como faço". Sem `busca` nem `documento`, lista os documentos; com `busca`, devolve os trechos mais relevantes; com `documento` (ex.: «EXEMPLO_DOCUMENTO»), o documento inteiro. Explique com as suas palavras e diga de qual documento veio.',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'escopo' => ['type' => 'string', 'description' => 'O `escopo` recebido no pedido (obrigatório em toda chamada).'],
+                'busca' => ['type' => 'string', 'description' => 'Palavras do assunto (ex.: "«EXEMPLO_BUSCA»").'],
+                'documento' => ['type' => 'string', 'description' => 'Id do documento (ex.: «EXEMPLO_DOCUMENTO», GLOSSARIO).'],
+            ], 'required' => ['escopo']]];
+    }
+
+    /**
+     * @param  array<string, mixed>  $args
+     * @param  callable(string): bool  $podeAbrir  a pessoa da pergunta abre esta rota no sistema?
+     * @return array<string, mixed>
+     */
+    public function executar(array $args, callable $podeAbrir): array
+    {
+        $docs = $this->documentos($podeAbrir);
+        $id = trim((string) ($args['documento'] ?? ''));
+        $busca = trim((string) ($args['busca'] ?? ''));
+
+        if ($id !== '') {
+            foreach ($docs as $d) {
+                if (strcasecmp($d['id'], $id) === 0) {
+                    $texto = $d['texto'];
+                    $cortado = mb_strlen($texto) > self::MAX_DOCUMENTO;
+
+                    $texto = $cortado ? mb_substr($texto, 0, self::MAX_DOCUMENTO).'…' : $texto;
+
+                    return ['documento' => $d['id'], 'titulo' => $d['titulo'], 'verificado_em' => $d['verificado_em'],
+                        'texto' => $texto, 'cortado' => $cortado, 'numeros_citados' => self::numeros($texto)];
+                }
+            }
+            throw new InvalidArgumentException('Documento "'.Str::limit($id, 40).'" não existe na documentação que a Iris lê. Chame sem `documento` para ver a lista.');
+        }
+
+        if ($busca === '') {
+            return ['documentos' => array_map(fn (array $d): array => ['documento' => $d['id'], 'titulo' => $d['titulo'], 'verificado_em' => $d['verificado_em']], $docs),
+                'como_usar' => $docs === []
+                    ? 'Não há documentação liberada para esta pessoa neste sistema. Diga que a regra não está documentada; não invente.'
+                    : 'Chame de novo com `busca` (palavras do assunto) ou `documento` (o id).'];
+        }
+
+        $termos = array_values(array_filter(
+            array_unique(preg_split('/\s+/', self::normalizar($busca)) ?: []),
+            fn (string $t): bool => mb_strlen($t) >= 3
+        ));
+        if ($termos === []) {
+            throw new InvalidArgumentException('`busca` precisa de pelo menos uma palavra com 3 letras ou mais.');
+        }
+
+        $trechos = [];
+        foreach ($docs as $d) {
+            foreach (self::secoes($d['texto']) as [$titulo, $corpo]) {
+                $alvo = self::normalizar($titulo.' '.$corpo);
+                $tituloN = self::normalizar($titulo.' '.$d['titulo']);
+                $pontos = 0;
+                $achados = 0;
+                foreach ($termos as $t) {
+                    $n = substr_count($alvo, $t);
+                    if ($n > 0) {
+                        $achados++;
+                        $pontos += min($n, 5) + (str_contains($tituloN, $t) ? 3 : 0);
+                    }
+                }
+                if ($achados === 0) {
+                    continue;
+                }
+                $trechos[] = ['pontos' => $pontos + 4 * $achados, 'documento' => $d['id'], 'titulo_documento' => $d['titulo'],
+                    'verificado_em' => $d['verificado_em'], 'secao' => $titulo, 'texto' => Str::limit(trim($corpo), self::MAX_TRECHO, '…')];
+            }
+        }
+        usort($trechos, fn (array $a, array $b): int => $b['pontos'] <=> $a['pontos'] ?: strcmp($a['documento'].$a['secao'], $b['documento'].$b['secao']));
+
+        $escolhidos = array_map(function (array $t): array {
+            unset($t['pontos']);
+
+            return $t;
+        }, array_slice($trechos, 0, self::MAX_TRECHOS));
+
+        return ['busca' => $busca,
+            'trechos' => $escolhidos,
+            'numeros_citados' => self::numeros(implode("\n", array_column($escolhidos, 'texto'))),
+            'sem_resultado' => $trechos === [] ? 'Nada na documentação sobre isso. Diga que não está documentado; não invente a regra.' : null];
+    }
+
+    /**
+     * Os documentos que ESTA pessoa recebe.
+     *
+     * @param  callable(string): bool  $podeAbrir
+     * @return list<array{id: string, titulo: string, verificado_em: string, texto: string}>
+     */
+    public function documentos(callable $podeAbrir): array
+    {
+        $raiz = realpath($this->raiz);
+        if ($raiz === false || ! is_dir($raiz)) {
+            return [];
+        }
+        $arquivos = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($raiz, \FilesystemIterator::SKIP_DOTS)) as $arquivo) {
+            $relativo = str_replace('\\', '/', substr($arquivo->getPathname(), strlen($raiz) + 1));
+            if ($arquivo->isFile() && ! $arquivo->isLink() && str_ends_with($relativo, '.md') && ! self::fora($relativo)) {
+                $arquivos[$relativo] = $arquivo->getPathname();
+            }
+        }
+        ksort($arquivos);
+
+        // Muitos documentos citam a mesma rota: cada uma é conferida uma vez por chamada.
+        $memo = [];
+        $pode = function (string $rota) use (&$memo, $podeAbrir): bool {
+            return $memo[$rota] ??= $podeAbrir($rota) === true;
+        };
+
+        $lista = [];
+        foreach ($arquivos as $caminho) {
+            $real = realpath($caminho);
+            if ($real === false || ! str_starts_with($real, $raiz.DIRECTORY_SEPARATOR)) {
+                continue;
+            }
+            $bruto = str_replace("\r\n", "\n", (string) file_get_contents($real));
+            [$meta, $corpo] = self::frontmatter($bruto);
+            if (! self::liberado($meta, $pode)) {
+                continue;
+            }
+            $id = is_string($meta['id'] ?? null) && $meta['id'] !== '' ? $meta['id'] : pathinfo($real, PATHINFO_FILENAME);
+            $titulo = is_string($meta['titulo'] ?? null) && $meta['titulo'] !== '' ? $meta['titulo'] : $id;
+            $verificadoEm = is_string($meta['verificado_em'] ?? null) ? $meta['verificado_em'] : '';
+            $lista[] = ['id' => $id, 'titulo' => self::filtrar($titulo), 'verificado_em' => $verificadoEm, 'texto' => self::filtrar($corpo)];
+        }
+
+        return $lista;
+    }
+
+    private static function fora(string $relativo): bool
+    {
+        foreach (self::FORA as $pasta) {
+            if (str_starts_with($relativo, $pasta)) {
+                return true;
+            }
+        }
+
+        // Pasta ou arquivo oculto e dependências de terceiros nunca são documentação do sistema.
+        return preg_match('#(?:^|/)(?:\.|node_modules/)#', $relativo) === 1;
+    }
+
+    /**
+     * O cabeçalho libera este documento para a pessoa da pergunta?
+     *
+     * @param  array<string, string|list<string>>  $meta
+     * @param  callable(string): bool  $podeAbrir
+     */
+    public static function liberado(array $meta, callable $podeAbrir): bool
+    {
+        if (! is_string($meta['status'] ?? null) || mb_strtolower($meta['status']) !== 'verificado') {
+            return false;
+        }
+        $classificacao = is_string($meta['classificacao'] ?? null) ? mb_strtolower($meta['classificacao']) : 'interno';
+        if (! in_array($classificacao, ['publico', 'interno'], true)) {
+            return false;
+        }
+        $produtos = self::lista($meta['produtos'] ?? []);
+        if ($produtos !== [] && ! in_array(self::PRODUTO, $produtos, true)) {
+            return false;
+        }
+        if (self::lista($meta['tenants'] ?? []) !== []) {
+            return false;
+        }
+
+        $acesso = self::lista($meta['acesso'] ?? [], false);
+        if ($acesso === []) {
+            return $classificacao === 'publico';
+        }
+        if (in_array('ninguem', array_map('mb_strtolower', $acesso), true)) {
+            return false;
+        }
+        foreach ($acesso as $rota) {
+            if (mb_strtolower($rota) === 'todos' || $podeAbrir($rota) === true) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<string> */
+    private static function lista(mixed $valor, bool $minusculas = true): array
+    {
+        if (is_string($valor)) {
+            $valor = preg_split('/\s*,\s*/', trim($valor, " \t[]")) ?: [];
+        }
+
+        return array_values(array_filter(
+            array_map(function (mixed $v) use ($minusculas): string {
+                $v = trim((string) $v, " \t'\"");
+
+                return $minusculas ? mb_strtolower($v) : $v;
+            }, (array) $valor),
+            fn (string $v): bool => $v !== ''
+        ));
+    }
+
+    /** Assuntos de operação/infraestrutura: o parágrafo (ou a linha de tabela) que fala deles sai inteiro. */
+    private const OPERACAO = '/\b(?:ssh|plesk\w*|vhosts?|ovh|t[uú]ne(?:l|is)|cofre|credencia(?:l|is)|root|sudo|vm\s?\d+|m[aá]quinas?|deploy\w*|crontab|systemd|supervisor\w*|pg_dump|firewall|proxmox|oracle cloud|\d{1,3}\.\d{1,3}\.\*)/iu';
+
+    /** Tira do texto o que é da operação, não da regra: IP, máquina, caminho de servidor, configuração, segredo. */
+    public static function filtrar(string $texto): string
+    {
+        $partes = [];
+        foreach (preg_split('/\n\s*\n/', $texto) ?: [] as $paragrafo) {
+            // Tabela ou lista: sai só a linha que fala de operação; o resto da tabela/lista fica.
+            if (preg_match('/^\s*(?:\||[-*]\s|\d+\.\s)/', $paragrafo) === 1) {
+                $linhas = array_filter(explode("\n", $paragrafo), fn (string $l): bool => preg_match(self::OPERACAO, $l) !== 1);
+                $paragrafo = implode("\n", $linhas);
+            } elseif (preg_match(self::OPERACAO, $paragrafo) === 1) {
+                continue;
+            }
+            if (trim($paragrafo) !== '') {
+                $partes[] = $paragrafo;
+            }
+        }
+        $texto = implode("\n\n", $partes);
+        $texto = (string) preg_replace('/\b(?:senha|password|passwd|token|secret|segredo|api[_ -]?key|chave)\s*[:=]\s*\S+/iu', '[segredo omitido]', $texto);
+        $texto = (string) preg_replace('/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{2,5})?(?:\/\d{1,2})?\b/', '[endereço interno]', $texto);
+        $texto = (string) preg_replace('#(?<![\w.])(?:/(?:var|home|root|etc|opt|srv|usr|tmp)/[^\s`\'")\]]*)#', '[caminho interno]', $texto);
+        $texto = (string) preg_replace_callback('/\b(?:https?:\/\/)?((?:[a-z0-9-]+\.)+(?:com|net|org|br|page|local|internal|io|dev)(?:\.br)?)(?![a-z0-9-])(?::\d+)?(?:\/[^\s`\'")\]]*)?/i', function (array $m): string {
+            $host = strtolower($m[1]);
+            foreach (self::DOMINIOS_PUBLICOS as $publico) {
+                if ($host === $publico || str_ends_with($host, '.'.$publico)) {
+                    return $m[0];
+                }
+            }
+            // Nome de arquivo (Classe.php, FDD-005.md) não é máquina.
+            if (preg_match('/\.(php|md|js|css|json|sql|blade|py|sh|txt|pdf|csv|xlsx)$/i', $host) === 1) {
+                return $m[0];
+            }
+
+            return '[endereço interno]';
+        }, $texto);
+        // Nomes de configuração do .env (IRIS_HERMES_API_KEY, DB_HOST…). Estados do negócio em maiúsculas
+        // (PENDENTE_ORIGEM, ISS_MUNICIPIO) ficam: só sai o que tem prefixo ou sufixo de configuração.
+        $texto = (string) preg_replace('/\b(?:(?:APP|DB|MAIL|IRIS|REDIS|QUEUE|CACHE|SESSION|AWS|HORIZON|PORTAL|SMTP|LOG|BROADCAST|FILESYSTEM|PUSHER|SANCTUM|TELESCOPE|DROPBOX|PGSQL|PROTESTO|OPENAI|SPC)_[A-Z0-9_]+|[A-Z][A-Z0-9_]*_(?:KEY|SECRET|TOKEN|PASSWORD|PASS|HOST|HOSTS|PORT|URL|USER|USERNAME|DATABASE|CHAVE|SENHA))\b/', '[configuração]', $texto);
+
+        return $texto;
+    }
+
+    /**
+     * Cabeçalho YAML simples do padrão: `chave: valor`, lista em linhas (`  - item`) ou na mesma linha (`[a, b]`).
+     *
+     * @return array{0: array<string, string|list<string>>, 1: string}
+     */
+    private static function frontmatter(string $bruto): array
+    {
+        if (! str_starts_with($bruto, "---\n")) {
+            return [[], $bruto];
+        }
+        $fim = strpos($bruto, "\n---", 4);
+        if ($fim === false) {
+            return [[], $bruto];
+        }
+        $meta = [];
+        $chave = null;
+        foreach (explode("\n", substr($bruto, 4, $fim - 4)) as $linha) {
+            if (preg_match('/^([a-z_0-9]+):\s*(.*)$/', $linha, $m) === 1) {
+                $chave = $m[1];
+                $valor = trim($m[2]);
+                if ($valor === '' || $valor === '[]') {
+                    $meta[$chave] = [];
+                } elseif ($valor[0] === '[') {
+                    $meta[$chave] = self::lista($valor, false);
+                } else {
+                    $meta[$chave] = trim($valor, " \t'\"");
+                }
+            } elseif ($chave !== null && preg_match('/^\s+-\s+(.+)$/', $linha, $m) === 1 && is_array($meta[$chave] ?? null)) {
+                $meta[$chave][] = trim($m[1], " \t'\"");
+            }
+        }
+        $corpo = substr($bruto, $fim + 4);
+
+        return [$meta, ltrim((string) preg_replace('/^-*\n/', '', $corpo))];
+    }
+
+    /** @return list<array{0: string, 1: string}> */
+    private static function secoes(string $texto): array
+    {
+        $secoes = [];
+        $titulo = '';
+        $corpo = [];
+        foreach (explode("\n", $texto) as $linha) {
+            if (preg_match('/^#{1,4}\s+(.+)$/', $linha, $m) === 1) {
+                if (trim(implode("\n", $corpo)) !== '' || $titulo !== '') {
+                    $secoes[] = [$titulo, implode("\n", $corpo)];
+                }
+                $titulo = trim($m[1]);
+                $corpo = [];
+
+                continue;
+            }
+            $corpo[] = $linha;
+        }
+        if (trim(implode("\n", $corpo)) !== '' || $titulo !== '') {
+            $secoes[] = [$titulo, implode("\n", $corpo)];
+        }
+
+        return $secoes;
+    }
+
+    /**
+     * Valores escritos no texto devolvido (R$, %, decimais), para a conferência da resposta aceitar o que veio da
+     * documentação — o mesmo critério dos números dos fatos.
+     *
+     * @return list<float>
+     */
+    private static function numeros(string $texto): array
+    {
+        return array_values(array_unique(array_map(fn (array $n): float => round(abs($n['«NUMEROS_CAMPO»']), 6), «NUMEROS_CHAMADA»($texto)), SORT_REGULAR));
+    }
+
+    private static function normalizar(string $s): string
+    {
+        return mb_strtolower(Str::ascii($s));
+    }
+}

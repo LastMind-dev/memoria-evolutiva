@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 
 def executar(*, incluir_bancos: bool = True) -> int:
-    from . import adaptadores, avaliacao, bancos, catraca, fragmentos, skill, validar
+    from . import adaptadores, avaliacao, bancos, catraca, fragmentos, iris, skill, validar
 
     etapas: list[Callable[[], int]] = [
         validar.main,
@@ -24,6 +24,7 @@ def executar(*, incluir_bancos: bool = True) -> int:
         adaptadores.verificar,
         avaliacao.verificar,
         lambda: skill.main(["--conferir"]),
+        lambda: iris.main(["verificar"]),
     ))
 
     pior = 0

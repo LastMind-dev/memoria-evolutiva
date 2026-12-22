@@ -33,4 +33,4 @@ packages = ["memoria_evolutiva"]
 version = { attr = "memoria_evolutiva.__version__" }
 
 [tool.setuptools.package-data]
-memoria_evolutiva = ["stubs/**/*", "stubs/**/.*", "stubs/.cursor/rules/*", "stubs/.github/workflows/*", "schemas/*.json"]
+memoria_evolutiva = ["stubs/**/*", "stubs/**/.*", "stubs/.cursor/rules/*", "stubs/.github/workflows/*", "schemas/*.json", "moldes/**/*"]
